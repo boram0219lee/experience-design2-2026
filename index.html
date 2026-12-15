@@ -497,6 +497,12 @@ body.view-detail .dt{padding-top:max(24px,calc(10vw - var(--detail-head)))}
   .story .grid.outcome-trio {grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 .story .grid + .grid{margin-top:clamp(36px,4vw,90px)}
+@media (min-width:1001px) and (pointer:fine), (min-width:1201px) {
+  .story .copy {font-size:clamp(18px,1.12vw,20px);line-height:1.65}
+  .story .copy h2 {font-size:clamp(24px,1.78vw,32px);font-weight:600}
+  .story .copy h2 small {font-size:.71875em}
+  [data-badge=circle] .story .copy h2 b {font-size:.625em;width:2.2em;height:2.2em}
+}
 </style></head>
 <body class="view-home is-booting">
 
