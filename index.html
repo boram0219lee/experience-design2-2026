@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>경험디자인</title>
+
+
+<style>/* 경험디자인 DP — 전시 화면
+   기준 화면은 Figma와 같은 2560 × 1440 (27인치 5K 아이맥 기본 해상도). 모든 치수는 --u(= 기준 1px)를 곱해 화면 크기에 맞춰 커지고 줄어든다. */
+
+@font-face {
+  font-family: 'SUIT';
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('./media/asset0.woff2') format('woff2');
+}
+
+:root {
+  --u: min(calc(100vw / 2560), calc(100vh / 1440));
+  /* 12컬럼 그리드: 여백 80, 컬럼 156, 간격 48 → n번째 컬럼 시작 = 80 + (n-1) × 204 (모두 정수) */
+  --c: #d9d9d9;      /* 지금 작품의 색 */
+  --ci: #000;        /* 그 색 위에 올라가는 글자색 */
+  --ink: #000;
+  --mute: #a8a8a8;
+  --mute-2: #6d6d6d;
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: 'SUIT', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color .5s ease-out, color .3s ease-out;
+  -webkit-user-select: none; user-select: none;
+}
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+img, video { display: block; }
+:focus-visible { outline: calc(4 * var(--u)) solid var(--ink); outline-offset: calc(5 * var(--u)); }
+
+/* 가운데 작품에 마우스를 올리면 화면 전체가 그 작품 색으로 물든다 */
+body.view-home.is-lit { background: var(--c); --ink: var(--ci); }
+body.is-lit { --mute: color-mix(in srgb, var(--ci) 46%, transparent); --mute-2: color-mix(in srgb, var(--ci) 62%, transparent); }
+
+/* ───────── 헤더 ───────── */
+.hd { position: fixed; inset: 0 0 auto 0; height: calc(163 * var(--u)); z-index: 50; pointer-events: none; }
+.hd::before {
+  content: ''; position: absolute; inset: 0; opacity: 0;
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);   /* 색 없이 뒤 내용만 흐리게 */
+  transition: opacity .3s;
+}
+body.view-detail.is-scrolled .hd::before { opacity: 1; }
+body.view-detail .hd-desc { visibility: hidden; }   /* 상세에서는 과목 설명을 뺀다 */
+.hd > * { position: absolute; top: calc(49 * var(--u)); margin: 0; pointer-events: auto; white-space: nowrap; }
+.hd-logo { display: inline-flex; align-items: center; left: calc(80 * var(--u));                 /* 컬럼 1 */ font-size: calc(53 * var(--u)); font-weight: 800; line-height: 1.24; }
+.hd-desc {
+  left: calc(488 * var(--u)); width: min(60vw, 47em); text-wrap: balance; white-space: pre-line; word-break: keep-all; /* 컬럼 3~5 */
+  font: 500 max(12px, calc(21 * var(--u)))/1.5 EDPret, sans-serif; letter-spacing: -.02em; color: var(--mute-2); transition: color .3s;
+}
+/* 상세에서만 보이는 뒤로가기 < (Figma 값: 24 × 42, 선 6, 로고와 간격 19 — 로고 글자 53 기준 em) */
+.hd-back { display: none; flex: none; width: calc(24em / 53); height: calc(42em / 53); margin-right: calc(19em / 53); }
+body.view-detail .hd-back { display: block; }
+.hd-role, .hd-name { font-size: calc(31 * var(--u)); line-height: 1.24; }
+.hd-role { left: calc(100vw - 440 * var(--u)); }  /* 컬럼 11 = 2120 */
+.hd-name { left: calc(100vw - 236 * var(--u)); }  /* 컬럼 12 = 2324 */
+
+/* ───────── 메인 ───────── */
+#home {
+  position: fixed; inset: 0;
+  display: flex; flex-direction: column; justify-content: center;
+  padding: calc(188 * var(--u)) 0 calc(144 * var(--u));
+  transition: opacity .45s ease, transform .7s var(--ease-out), visibility 0s;
+}
+body.view-detail #home { opacity: 0; transform: scale(1.04); visibility: hidden; pointer-events: none; transition-delay: 0s, 0s, .45s; }
+
+.stage { transition: opacity .9s ease .1s, transform 1.1s var(--ease-out) .1s; }
+.airy .stage { position: relative; bottom: calc(28 * var(--u)); }
+body.is-booting .stage { opacity: 0; transform: translateY(calc(30 * var(--u))); }
+
+/* 이름 알약 */
+.names { position: relative; height: calc(80 * var(--u)); margin-bottom: calc(43 * var(--u)); }
+.names-set { position: absolute; left: 50%; top: 0; translate: -50% 0; display: flex; gap: calc(13 * var(--u)); }
+.names-set.is-in { animation: pill-in .2s cubic-bezier(.22, 1, .36, 1) both; }
+.names-set.is-out { animation: pill-out .2s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes pill-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+@keyframes pill-out { to { opacity: 0; transform: translateY(-8px) scale(.96); } }
+.pill {
+  max-width: calc(1875 * var(--u)); overflow: hidden; text-overflow: ellipsis;
+  display: flex; align-items: center; justify-content: center;
+  height: calc(80 * var(--u)); min-width: calc(225 * var(--u)); padding: 0 calc(50 * var(--u));
+  border-radius: 9999px; white-space: nowrap;
+  font-size: calc(28 * var(--u)); line-height: 1;
+  background: var(--c); color: var(--ci);
+  transition: background-color .3s ease-out, color .3s ease-out;
+}
+.airy .names-set { top: calc(6 * var(--u)); }
+.airy .names .pill { height: calc(68 * var(--u)); min-width: calc(191 * var(--u)); padding: 0 calc(42.5 * var(--u)); font-size: calc(24 * var(--u)); }
+.names.is-hot .pill { background: var(--ci); color: var(--c); }
+
+/* 캐러셀 */
+.carousel { position: relative; height: calc(675 * var(--u)); touch-action: none; }
+.card {
+  position: absolute; left: 50%; top: 0;
+  width: calc(1200 * var(--u)); height: calc(675 * var(--u)); margin-left: calc(-600 * var(--u));
+  border-radius: calc(64 * var(--u)); perspective: calc(1500 * var(--u));
+  visibility: hidden; will-change: transform, opacity;
+  -webkit-user-drag: none; -webkit-tap-highlight-color: transparent;
+}
+.card:focus-visible { outline-offset: calc(13 * var(--u)); }
+.card-in {
+  position: absolute; inset: 0; overflow: hidden; border-radius: inherit;
+  background: #c8c8c8; isolation: isolate; will-change: transform, filter;
+}
+.card-ph {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: calc(150 * var(--u)); font-weight: 800; color: #b5b5b5;
+}
+.card-media, .card-hover { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
+.card-hover { opacity: 0; transform: translateZ(1px); -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+
+/* 작품 제목 */
+.caption { position: relative; height: calc(126 * var(--u)); }
+.caption-set {
+  position: absolute; left: 50%; top: calc(33 * var(--u)); translate: -50% 0; white-space: nowrap;
+  display: flex; gap: calc(35 * var(--u));
+  font-size: calc(25 * var(--u)); line-height: 1.3; color: var(--mute-2); transition: color .3s;
+}
+.caption-set.is-in { animation: pill-in .25s ease-out both; }
+.caption-set.is-out { animation: pill-out .2s ease-out both; }
+
+/* 아이콘 줄 */
+.stage > .strip { position: relative; top: calc(40 * var(--u)); }
+.strip { display: flex; justify-content: center; gap: var(--gap, calc(33 * var(--u))); height: calc(100 * var(--u)); align-items: center; }
+/* 크기·투명도는 site.js의 독(Dock) 확대 효과가 매 프레임 정한다 */
+.ico {
+  position: relative; flex: none; overflow: hidden;
+  width: var(--ico, calc(100 * var(--u))); height: var(--ico, calc(100 * var(--u)));
+  border-radius: calc(var(--ico, calc(100 * var(--u))) / 4);
+  background: #a8a8a8; opacity: .55;
+}
+.ico img, .ico video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.ico span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(var(--ico, calc(100 * var(--u))) * .3); color: #fff; }
+.ico.is-on { opacity: 1; }
+
+/* 푸터 */
+.ft { position: absolute; inset: auto 0 calc(45 * var(--u)) 0; height: calc(43 * var(--u)); font: 450 max(12px, calc(20 * var(--u)))/1.26 EDPret, sans-serif; letter-spacing: -.015em; color: var(--mute); transition: color .3s; }
+.ft > * { position: absolute; top: 0; white-space: nowrap; }
+.ft-l { left: calc(80 * var(--u)); }
+.ft-c { left: calc(100vw - 1052 * var(--u)); }   /* 컬럼 8 = 1508 */
+.ft-r { left: calc(100vw - 236 * var(--u)); }    /* 컬럼 12 = 2324 */
+
+/* ───────── 상세 ───────── */
+#detail {
+  position: fixed; inset: 0; z-index: 30; overflow: hidden auto; background: #fff;
+  opacity: 0; visibility: hidden; transform: translateY(calc(60 * var(--u)));
+  transition: opacity .4s ease, transform .7s var(--ease-out), visibility 0s .4s;
+  -webkit-user-select: text; user-select: text;
+  overscroll-behavior: contain;
+}
+body.view-detail #detail { opacity: 1; visibility: visible; transform: none; transition-delay: .12s, .12s, 0s; }
+.dt { padding: calc(230 * var(--u)) calc(80 * var(--u)) 0; transition: opacity .2s ease; }
+.dt.is-swapping { opacity: 0; }
+.dt-names { margin: 0; font-weight: 700; display: flex; justify-content: center; flex-wrap: wrap; gap: calc(13 * var(--u)); }
+.dt-who {
+  margin: calc(33 * var(--u)) 0 0; display: flex; justify-content: center; flex-wrap: wrap; gap: calc(10 * var(--u)) calc(35 * var(--u));
+  font-size: calc(31 * var(--u)); line-height: 1.3; color: var(--mute-2);
+}
+.dt-empty { margin: calc(200 * var(--u)) 0; text-align: center; font-size: calc(31 * var(--u)); color: var(--mute); }
+
+.blk { margin: calc(90 * var(--u)) auto 0; }
+.blk-img { width: 100%; max-width: calc(2400 * var(--u)); border-radius: calc(50 * var(--u)); overflow: hidden; background: #f0f0f0; }
+.blk-img.is-portrait { max-width: calc(1584 * var(--u)); }  /* 컬럼 3~10 */
+.blk-img img, .blk-img video { width: 100%; height: auto; }
+.blk-txt {
+  width: 100%; max-width: calc(1584 * var(--u));  /* 컬럼 3~10 */
+  font-size: calc(33 * var(--u)); font-weight: 500; line-height: 1.75; word-break: keep-all; overflow-wrap: anywhere;
+}
+.blk-txt p { margin: 0; white-space: pre-line; }
+.blk-txt p + p { margin-top: 1em; }
+
+/* 스크롤하면 블록이 차례로 나타난다 */
+.rv { opacity: 0; transform: translateY(calc(50 * var(--u))); transition: opacity .7s ease, transform 1s var(--ease-out); }
+.rv.is-in { opacity: 1; transform: none; }
+.blk-img.rv img, .blk-img.rv video { transform: scale(1.06); transition: transform 1.4s var(--ease-out); }
+.blk-img.rv.is-in img, .blk-img.rv.is-in video { transform: none; }
+
+.dt-end { margin-top: calc(300 * var(--u)); padding-bottom: calc(188 * var(--u)); }
+/* 높이를 고정해 아이콘이 커져도 아래 푸터가 움직이지 않게 한다 */
+.dt-end .strip { height: calc(100 * var(--u)); }
+.dt-ft { position: relative; margin-top: calc(150 * var(--u)); height: calc(43 * var(--u)); font: 450 max(12px, calc(20 * var(--u)))/1.26 EDPret, sans-serif; letter-spacing: -.015em; color: var(--mute); }
+.dt-ft > * { position: absolute; top: 0; white-space: nowrap; }
+.dt-ft .ft-l { left: 0; }
+.dt-ft .ft-c { left: calc(100vw - 1132 * var(--u)); }
+.dt-ft .ft-r { left: calc(100vw - 316 * var(--u)); }
+
+/* 상세 하단 이동 버튼 */
+.dock {
+  position: fixed; left: 50%; bottom: calc(45 * var(--u)); translate: -50% 0; z-index: 40;
+  display: flex; gap: calc(13 * var(--u));
+  opacity: 0; visibility: hidden; transform: translateY(calc(38 * var(--u)));
+  transition: opacity .3s ease, transform .6s var(--ease-out), visibility 0s .3s;
+}
+body.view-detail .dock { opacity: 1; visibility: visible; transform: none; transition-delay: .35s, .35s, 0s; }
+.dock button {
+  height: calc(80 * var(--u)); min-width: calc(150 * var(--u)); padding: 0 calc(43 * var(--u));
+  border-radius: 9999px; background: #fff; color: #000;
+  box-shadow: inset 0 0 0 max(calc(3 * var(--u)), 2px) #000;
+  font-size: calc(28 * var(--u));
+  transition: background-color .2s, color .2s, transform .4s cubic-bezier(.34, 1.56, .64, 1);
+}
+.dock button:hover { background: #000; color: #fff; }
+.dock button:active { transform: scale(.94); }
+
+/* ───────── 커스텀 커서 ───────── */
+.cur, .cur-label { position: fixed; left: 0; top: 0; z-index: 9999; pointer-events: none; opacity: 0; transition: opacity .2s; will-change: transform; }
+.cur { mix-blend-mode: difference; }
+.cur-ring {
+  width: var(--w, 36px); height: var(--h, 36px);
+  margin: calc(var(--h, 36px) / -2) 0 0 calc(var(--w, 36px) / -2);
+  border: 3px solid #fff; border-radius: 9999px;
+  transition: transform .25s cubic-bezier(.34, 1.56, .64, 1), background-color .2s;
+}
+.cur.is-link .cur-ring { transform: scale(1.4); }
+.cur.is-down .cur-ring { transform: scale(.8); background: #fff; }
+.cur-label span {
+  display: inline-flex; align-items: center; height: 44px; padding: 0 18px;
+  border-radius: 9999px; background: #fff; color: #000; box-shadow: inset 0 0 0 2.5px #000;
+  font-size: 16px; white-space: nowrap; transform: translate(22px, -10%);
+}
+html.has-cursor .cur.is-on { opacity: 1; }
+html.has-cursor .cur-label.is-on { opacity: 1; }
+html.has-cursor, html.has-cursor * { cursor: none !important; }
+
+/* ───────── 첫 화면 ───────── */
+#intro {
+  position: fixed; inset: 0; z-index: 100; background: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: calc(53 * var(--u)); font-weight: 800;
+  transition: opacity .6s ease .15s, visibility 0s .75s;
+}
+#intro span { animation: intro-in .7s var(--ease-out) both; }
+@keyframes intro-in { from { opacity: 0; transform: translateY(calc(20 * var(--u))); } }
+body:not(.is-booting) #intro { opacity: 0; visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+}
+.lead,.story{width:82vw;margin:5vh auto 12vh;word-break:keep-all}
+.lead,.copy{display:grid;align-items:center;grid-template-columns:61% 34%;gap:5%;font-size:1.7vw;line-height:1.55}
+.lead img{width:100%;border-radius:1.5vw}
+.lead a,dialog button{display:inline-block;padding:.65em 1.3em;background:#171717;color:white;border-radius:5em;font-size:1.15vw;margin:1em .5em 0 0}
+.copy{grid-template-columns:33% 62%;align-items:start;border-top:1px solid #bbb;padding:3vw 0;font-size:max(15px,1.28vw);line-height:1.75;white-space:pre-line}
+.copy h2{font-size:1.65vw;margin:0}.copy b{padding:.25em .8em;border-radius:2em}
+.grid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:1.6vw;align-items:start}
+.grid button{width:100%;min-width:0;text-align:left;font-size:max(13px,1vw);line-height:1.5;color:#525252;max-width:70vw;margin:auto;align-self:start;margin-top:0}
+.grid img{width:100%;height:auto;display:block;background:transparent;border-radius:1vw}
+.grid img.phone{height:62vh;object-fit:contain}
+.grid.posters{grid-template-columns:repeat(3,minmax(0,1fr))}
+.grid.posters button:first-child{grid-column:1/-1}
+.grid strong{display:block;color:#111;margin:.9em 0 .3em;font-size:1.18vw}
+
+dialog{margin:auto;border:0;background:#111;color:white;width:100vw;height:100vh;max-width:none;max-height:none;padding:2vh}
+html.has-cursor dialog,html.has-cursor dialog *{cursor:auto!important}
+dialog img{width:100%;height:85vh;object-fit:contain}dialog div{display:flex;align-items:center;justify-content:space-between;font-size:1.1vw;padding:0 2vw}dialog button{background:white;color:black;cursor:pointer!important}dialog .close{position:absolute;right:2vw;top:0}
+@font-face{font-family:EDPret;src:url(./media/asset1.woff2) format('woff2');font-weight:100 900}
+.hd-logo,#intro,.hd-role,.hd-name{font-family:EDPret,sans-serif}
+.hd-logo,#intro{font-size:max(18px,calc(34 * var(--u)));font-weight:600;letter-spacing:-.035em}
+.hd-role,.hd-name{font-size:max(12px,calc(21 * var(--u)));font-weight:450;left:auto;top:calc(57 * var(--u));letter-spacing:-.02em}
+.hd-name{right:calc(80 * var(--u));color:#383838}
+.hd-role{right:calc(80 * var(--u) + 3.65em);color:#686868}
+ .grid img.phone,dialog img.phone{
+ background:transparent;border-radius:0;
+ -webkit-mask:url('./media/device.svg') center / contain no-repeat;
+ mask:url('./media/device.svg') center / contain no-repeat;
+}
+
+.dt{font-family:EDPret,sans-serif;letter-spacing:-.02em;padding-top:10vw}
+.lead,.story{width:89.6vw;margin:0 auto;line-height:1.5;font-weight:500;letter-spacing:-.02em}
+.lead{grid-template-columns:49% 46%;gap:5%;min-height:64vh;font-size:clamp(21px,2.15vw,46px);letter-spacing:-.015em}
+.lead h1{font-size:clamp(32px,3.13vw,68px);font-weight:700;line-height:1.5;letter-spacing:-.015em;margin:0 0 .35em}
+.byline{font-size:clamp(17px,1.55vw,32px);margin-top:1.25em;color:#555}
+.lead p{margin:0}.lead a{font-size:clamp(15px,1.25vw,28px);margin-top:1.65em}
+.story{margin-top:10.5vw}
+.story .grid{gap:2.2vw}
+
+
+.chapter{display:flex;justify-content:space-between;font-size:clamp(18px,1.82vw,36px);font-weight:600;letter-spacing:-.02em;border-top:1px solid #ccc;padding-top:1.4vw}
+.copy{grid-template-columns:49% 46%;gap:5%;border:0;padding:6.5vw 0 6vw;font-size:clamp(19px,1.85vw,38px);font-weight:500;line-height:1.5;letter-spacing:-.02em}
+.copy h2{font-size:clamp(24px,2.6vw,54px);font-weight:700;line-height:1.5;letter-spacing:-.02em}
+.grid button{font:500 clamp(14px,1.16vw,25px)/1.5 EDPret,sans-serif;letter-spacing:-.02em;color:#595959}
+.grid strong{font-size:clamp(17px,1.44vw,30px);font-weight:600;margin:1.1em 0 .28em}
+.grid:not(.posters)[style="--cols:1"] button,.grid.posters button:first-child{max-width:100%}
+.grid:not(.posters)[style="--cols:1"] button:has(.phone){max-width:32vw}
+@media(max-width:800px){.lead,.copy{grid-template-columns:1fr;gap:24px}.dt{padding-top:14vw}.story{margin-top:12vw}}
+.ft .ft-r,.dt-ft .ft-r{left:auto;right:calc(80 * var(--u))}.dt-ft .ft-r{right:0}
+#mobileWorks{display:none}
+@media(max-width:1000px),(pointer:coarse) and (max-width:1200px){
+html.has-cursor,html.has-cursor *{cursor:auto!important}
+.cur,.cur-label,.hd-desc,.stage,.dt-end .strip,.hd:before{display:none!important}
+.hd{height:62px;background:#fff;border-bottom:1px solid #eee}
+.hd-logo{top:9px;left:5vw;height:44px;font-size:19px}
+.hd-role,.hd-name{top:23px;font-size:13px}
+.hd-name{right:5vw}.hd-role{right:calc(5vw + 47px)}
+#home{display:block;overflow:auto;padding:62px 5vw 24px;background:white;color:#171717}
+#mobileWorks{display:grid;gap:32px 20px;font-family:EDPret,sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+#mobileWorks p{word-break:keep-all;text-wrap:pretty;grid-column:1/-1;margin:24px 0 0;font:500 15px/1.6 EDPret;color:#525252;letter-spacing:-.02em;max-width:620px}
+#mobileWorks img{width:100%;aspect-ratio:16/9;border-radius:5.33% / 9.48%;object-fit:contain}
+#mobileWorks a{display:block;min-width:0}
+#mobileWorks h2{display:flex;align-items:baseline;gap:10px;font-size:19px;line-height:1.35;margin:14px 0 0;letter-spacing:-.03em}
+#mobileWorks b{padding:5px 12px;border-radius:30px;font-size:14px}
+#mobileWorks small{display:block;margin:5px 0 0 51px;font-size:14px;font-weight:500;color:#666}
+.ft,.dt-ft{position:static;display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;height:auto;gap:8px;margin:40px auto 0;padding:16px 0;border-top:1px solid #ddd;color:#666}
+.ft>*,.dt-ft>*{position:static}.ft-c{order:3;width:100%}
+.dt{padding:86px 5vw 0;font-family:EDPret,sans-serif;overflow-wrap:anywhere}
+.lead,.copy{grid-template-columns:minmax(0,1fr);gap:20px}
+.lead,.story{width:100%;min-height:0}
+.lead{font-size:18px;line-height:1.55}
+.lead h1{font-size:28px;line-height:1.25;margin-bottom:12px}
+.lead img,.grid img{border-radius:12px}
+.byline{font-size:15px;margin-top:14px}
+.lead p{display:flex;gap:8px;flex-wrap:wrap}
+.lead a{display:flex;align-items:center;margin:18px 0 0;min-height:44px}
+.lead a:nth-child(2){order:-1}.lead a:first-child:not(:only-child){background:#eee;color:#222}
+.story{margin-top:72px}.chapter{font-size:15px;padding-top:14px;color:#555}
+.copy{padding:30px 0 32px;font-size:17px;line-height:1.65;gap:20px}
+.copy h2{font-size:22px}.copy b{font-size:18px;margin-right:4px}
+.copy div:empty{display:none}
+.story .grid,.grid.posters{grid-template-columns:1fr;gap:36px}
+.grid button,.grid:not(.posters)[style="--cols:1"] button:has(.phone){max-width:100%}
+.grid:has(.phone){grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}
+.grid img.phone{height:auto;width:100%;aspect-ratio:946/1920}
+.grid strong{font-size:16px;margin-top:10px}
+dialog button{font-size:15px;min-height:44px}
+.dt-end{margin:0;padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+.dock{bottom:calc(12px + env(safe-area-inset-bottom));gap:6px;padding:5px;background:#fff;border-radius:40px;box-shadow:0 3px 22px #0002}
+.dock button{font-size:15px;min-width:76px;height:44px;padding:0 14px;box-shadow:inset 0 0 0 1px #ccc}
+.dock button:nth-child(2){background:#171717;color:white}
+dialog{height:100%;padding:64px 12px 16px;overflow:auto}
+dialog img{height:58vh;height:58dvh}dialog div{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:15px;font-weight:500;line-height:1.5;padding-top:12px}
+dialog span{grid-column:1/-1;grid-row:1}dialog button{margin:0}dialog .close{top:10px;right:12px}
+}
+@media(min-width:650px) and (max-width:1000px){#mobileWorks{grid-template-columns:1fr 1fr}.grid:has(.phone){grid-template-columns:repeat(4,minmax(0,1fr))}}
+ .ft,.dt-ft{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ft{padding-inline:calc(80 * var(--u))}
+.ft>*,.dt-ft>*{position:static}
+@media(max-width:1000px),(pointer:coarse) and (max-width:1200px){
+.ft,.dt-ft{display:grid;grid-template-columns:1fr;gap:7px;padding-inline:0;line-height:1.45}
+.ft>*,.dt-ft>*{white-space:normal;overflow-wrap:anywhere}
+}
+.demo{margin:4vw 0 0;text-align:center}.demo figcaption{font-size:clamp(17px,1.44vw,30px);font-weight:600;margin:1em auto}.demo video{width:min(100%,33vh);height:auto;margin:auto;border-radius:16px;background:#111;aspect-ratio:860/1864}
+html.has-cursor .demo video{cursor:auto!important}
+.grid strong:empty{display:none}
+
+.story{border-top:1px solid #d3d3d3}
+.story .copy{padding-top:4vw;font-size:clamp(18px,1.55vw,32px);line-height:1.65;font-weight:450}
+.story .copy h2{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:.22em .42em;font-size:clamp(23px,2.15vw,46px);line-height:1.32;letter-spacing:-.035em;font-weight:650;white-space:normal}
+.story .copy h2 b{display:grid;place-items:center;font-size:.72em;line-height:1;width:2.85em;height:1.72em;padding:0;margin:0;letter-spacing:0;font-weight:650;color:#111}
+.copy h2 small{grid-column:2;font-size:clamp(16px,1.34vw,28px);font-weight:450;color:#666;letter-spacing:-.01em;line-height:1.4}
+[data-type=row] .story .copy{grid-template-columns:1fr;gap:2.2vw}
+[data-type=row] .copy h2{grid-template-columns:auto auto 1fr}
+[data-type=row] .copy small{grid-column:3;justify-self:end;font-size:clamp(16px,1.42vw,29px)}
+[data-type=row] .copy h2+div{max-width:46em}
+@media(min-width:1201px),(min-width:1001px) and (pointer:fine){
+.lead{font-size:clamp(20px,1.85vw,39px)}
+.lead h1{font-size:clamp(32px,3vw,64px);line-height:1.3}
+.lead .byline{font-size:clamp(16px,1.32vw,27px)}
+.story .grid button{font-size:clamp(14px,1.12vw,23px);line-height:1.6}
+.story .grid strong{font-size:clamp(17px,1.36vw,28px)}
+}
+@media(max-width:1000px),(pointer:coarse) and (max-width:1200px){
+.story .copy,[data-type=row] .story .copy{padding-top:26px;gap:24px;font-size:17px}
+.story .copy h2{font-size:22px}
+[data-type=row] .copy h2{grid-template-columns:auto 1fr}
+[data-type=row] .copy small{grid-column:2;justify-self:start;font-size:14px}
+}
+
+#sections{position:fixed;bottom:calc(45 * var(--u));left:50%;translate:-50% 0;z-index:43}
+#sections[hidden],#sections button[hidden]{display:none}
+#sections button{font:550 clamp(15px,1.14vw,27px)/1.2 EDPret,sans-serif;letter-spacing:-.02em;background:#f3f3f3;color:#333;padding:0 1.18em;height:max(40px,calc(80 * var(--u)));border-radius:99px;white-space:nowrap;border:0;box-shadow:none}
+#sections button[aria-current],#sections .current{background:var(--accent);color:#111}
+#sections .current:after{content:"";display:inline-block;width:.4em;height:.4em;border-top:1.6px solid;border-left:1.6px solid;transform:rotate(45deg);margin-left:.8em}
+#sections button:hover{filter:brightness(.94)}
+#sectionChoices:not([hidden]){display:flex;gap:6px;padding:5px;background:#fffc;backdrop-filter:blur(12px);border-radius:32px;box-shadow:0 2px 14px #0001}
+#sections:not([hidden])+.dock{left:auto;right:4vw;translate:0 0}
+#sections:not([hidden])+.dock button{font-size:clamp(14px,1.05vw,25px);min-width:4.5em;padding:0 1.1em;height:max(40px,calc(80 * var(--u)))}
+#sections:not([hidden])+.dock button{box-shadow:inset 0 0 0 1px #aaa}
+@media(max-width:1200px){
+ #sections:not([hidden])+.dock{left:50%;right:auto;translate:-50% 0}
+ #sections{bottom:calc(78px + env(safe-area-inset-bottom))}
+ #sectionChoices:not([hidden]){display:grid;grid-template-columns:1fr 1fr;border-radius:26px}
+ #sections button{height:44px;padding:0 .88em}
+}
+
+[data-nav=split] #sections+.dock{left:auto;right:calc(80 * var(--u));translate:0 0;top:calc(35 * var(--u));bottom:auto;z-index:51;gap:6px}
+[data-nav=split] #sections+.dock button{height:clamp(36px,2.8vw,60px);min-width:4.3em;font-size:clamp(14px,1.06vw,23px);padding:0 1em;box-shadow:inset 0 0 0 1px #bbb}
+[data-nav=split] #sections+.dock button:nth-child(2){background:#171717;color:white}
+[data-nav=split] #sections{bottom:max(24px,calc(45 * var(--u)),calc(12px + env(safe-area-inset-bottom)))}
+@media(max-width:1000px),(pointer:coarse) and (max-width:1200px){
+ [data-nav=split] #sections+.dock{top:10px;right:4vw;padding:0;box-shadow:none;gap:4px}
+ [data-nav=split] #sections+.dock button{min-width:0;padding:0 10px;height:40px;font-size:14px}
+}
+
+:root{--detail-head:clamp(68px,5.9vw,130px)}
+body.view-detail .hd{height:var(--detail-head);background:#fff}
+body.view-detail .hd-logo{top:50%;transform:translateY(-50%)}
+body.view-detail #detail{top:var(--detail-head)}
+body.view-detail .dt{padding-top:max(24px,calc(10vw - var(--detail-head)))}
+[data-nav=split] #sections,[data-nav=split] #sections+.dock{top:calc(var(--detail-head) / 2);bottom:auto;translate:-50% -50%;z-index:53}
+[data-nav=split] #sections+.dock{translate:0 -50%;z-index:52}
+#sections .current:after{transform:translateY(-.14em) rotate(225deg)}
+#sections button,#sections .current{height:clamp(34px,2.35vw,46px)}
+.story .copy{padding-top:2vw;line-height:1.5;font-size:18px}
+@media(min-width:1001px) and (pointer:fine),(min-width:1201px){
+ .story .copy h2+div,.lead>div{max-width:44em;text-align:left;text-wrap:pretty;overflow-wrap:anywhere}
+ .lead{font-size:clamp(23px,1.68vw,32px);line-height:1.5;min-height:56vh;text-wrap:pretty;align-content:center;align-items:start}
+ .lead h1{font-size:clamp(34px,2.5vw,54px);margin-top:-.2em}
+ .lead .byline{font-size:clamp(18px,1.2vw,21px)}
+ .lead a{font-size:clamp(17px,1.15vw,21px);padding:.74em 1.48em}
+ .story .copy{font-size:clamp(20px,1.38vw,26px);line-height:1.6}
+ .story .grid button{font-size:clamp(16px,1.08vw,20px)}
+ .story .grid strong{font-size:clamp(19px,1.32vw,24px)}
+ .lead+.story{margin-top:7vw}
+}
+.story .copy h2{font-size:clamp(24px,2.13vw,46px);font-weight:600;line-height:1.16;row-gap:clamp(1px,.05em,2px)}
+.story .copy h2 b{font-size:.56em;height:1.59em;width:2.68em}
+.story .copy h2 span{margin-left:-.027em}
+.story:nth-of-type(2) h2 span,.story:nth-of-type(3) h2 span{margin-left:-.083em}
+.story .copy h2 small{font-size:.69em;font-weight:500;margin-left:-.066em}
+@media(max-width:1000px),(pointer:coarse) and (max-width:1200px){
+ :root{--detail-head:62px}
+ .story .copy,[data-type=row] .story .copy{padding-top:16px;font-size:clamp(17px,2.21vw,18px);line-height:1.6}
+ .story .copy h2{font-size:clamp(21px,2.13vw,27px)}
+ .story .copy h2 small{font-size:max(16px,.69em)}
+ .lead{font-size:20px}
+ .story .copy{font-size:18px}
+ #sections button,#sections .current{height:36px}
+ #sections button:before{content:"";position:absolute;inset:-4px 0}
+ #sections button{position:relative}
+ [data-nav=split] #sections:has(#sectionChoices:not([hidden])){top:8px;translate:-50% 0}
+}
+@media(max-width:740px){
+ :root{--detail-head:110px}
+ body.view-detail .hd-logo,[data-nav=split] #sections+.dock{top:30px}
+ [data-nav=split] #sections{top:81px}
+ [data-nav=split] #sections:has(#sectionChoices:not([hidden])){top:56px}
+ #sections button{font-size:14px}
+}
+@media(min-width:1001px) and (pointer:fine),(min-width:1201px){
+ #sections button{font-size:clamp(14px,1vw,16px);padding-inline:clamp(18px,1.35vw,32px)}
+}
+[data-badge=circle] .story .copy h2 b{width:2.21em;height:2.21em;border-radius:50%;font-variant-numeric:tabular-nums}
+
+.story .grid{row-gap:clamp(38px,4vw,96px)}
+.feature{display:flex;align-items:center;gap:.5em;font-size:clamp(20px,1.55vw,32px);font-weight:600;margin:0 0 1.5em}
+.feature span{width:.58em;height:.58em;border-radius:50%}
+.grid+.feature{margin-top:clamp(64px,7vw,168px);border-top:1px solid #e5e5e5;padding-top:1.25em}
+.story .grid button{font-size:clamp(14px,.92vw,17px);line-height:1.42;text-align:center;font-weight:450;overflow-wrap:anywhere}
+.story .grid button strong{font-size:clamp(16px,1.08vw,20px);line-height:1.28;margin: .78em 0 .17em;font-weight:600}
+.story .grid.phones button{width:min(100%,30.55vh);text-align:center}
+.story .grid.phones img.phone{height:auto;aspect-ratio:946/1920}
+.notes{display:grid;grid-template-columns:repeat(3,1fr);gap:2vw;margin:0;padding:0;list-style:none}
+.notes li{border-top:3px solid var(--tone);padding-top:1em;font-size:clamp(16px,1.1vw,21px);line-height:1.55;color:#494949}
+.notes strong{display:block;font-size:1.18em;color:#171717;margin-bottom:.32em}
+@media(max-width:740px){.notes{grid-template-columns:1fr;gap:24px}.story .grid.phones button strong{font-size:15px}}
+@media(max-width:1000px),(pointer:coarse) and (max-width:1200px){
+ .story .grid.phones{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 16px}
+ .grid.phones strong{font-size:14px}
+ .feature{font-size:19px;margin-bottom:22px}
+}
+.story:has(.grid)+.story{margin-top:13.65vw}
+.story:has(.grid) .copy{padding-bottom:6.6vw}
+@media(max-width:1000px),(pointer:coarse) and (max-width:1200px){
+ .story:has(.grid)+.story{margin-top:94px}
+ .story:has(.grid) .copy{padding-bottom:35px}
+}
+.story.print-intro .copy{padding-bottom:0}
+.story.print-intro+.story{margin-top:clamp(46px,6vw,150px)}
+/* 숏봉 원본의 하단 흰 여백 보정. 두 열의 캡션 기준선은 유지한다. */
+.story .grid img[src$="work401-1.jpg"]{margin-bottom:-4%}
+.story .grid img[src$="work402-1.jpg"]{margin-bottom:-2.25%}
+.story .grid img[src$="work404-1.jpg"]{translate:0 2.5%}
+
+.type-cover{background:#e5f4e6;color:#204f35;font-weight:700;letter-spacing:-.055em}
+#mobileWorks .type-cover{aspect-ratio:16/9;display:grid;place-items:center;font-size:12vw;border-radius:5.33% / 9.48%}
+.lead.text-lead{min-height:0;align-items:start;padding:clamp(24px,5vw,120px) 0}
+.text-lead small{font-size:.63em;letter-spacing:-.03em;color:#666;font-weight:500}
+.text-lead~.story{margin-top:clamp(52px,5vw,125px)}
+.text-lead~.story .copy{padding-bottom:0}
+.text-lead~.story:last-of-type{padding-bottom:44px}
+@media (min-width:1800px) {
+  .story .grid.outcome-trio {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.story .grid + .grid{margin-top:clamp(36px,4vw,90px)}
+</style></head>
+<body class="view-home is-booting">
+
+<!-- 공통 헤더 -->
+<header class="hd">
+  <a class="hd-logo" href="#/" aria-label="목록으로"><svg class="hd-back" viewBox="0 0 24 42" aria-hidden="true"><path d="M19.636 4.636 4.364 21l15.272 16.364" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg><span data-site="title">경험디자인</span></a>
+  <p class="hd-desc" data-site="description"></p>
+
+
+</header>
+
+<!-- 메인: 캐러셀 -->
+<main id="home"><section id="mobileWorks" aria-label="작품 목록"></section>
+  <section class="stage" aria-roledescription="carousel" aria-label="작품">
+    <div class="names" id="names" aria-live="polite"></div>
+    <div class="carousel" id="carousel"></div>
+    <div class="caption" id="caption"></div>
+    <nav class="strip" id="strip" aria-label="작품 바로가기"></nav>
+  </section>
+  <footer class="ft">
+    <span class="ft-l" data-site="footerLeft"></span>
+    <span class="ft-c" data-site="footerCenter"></span>
+    <span class="ft-r" data-site="footerRight"></span>
+  </footer>
+</main>
+
+<!-- 상세: 이미지 · 텍스트 · 이미지 · 텍스트 -->
+<div id="detail" aria-hidden="true">
+  <article class="dt" id="dt"></article>
+</div>
+<nav id="sections" hidden aria-label="작품 내 섹션"><button class="current" aria-expanded="false" aria-controls="sectionChoices"></button><div hidden id="sectionChoices"></div></nav>
+<nav class="dock" id="dock" aria-label="작품 이동">
+  <button type="button" data-act="prev" data-cur>이전</button>
+  <button type="button" data-act="home" data-cur>목록</button>
+  <button type="button" data-act="next" data-cur>다음</button>
+</nav>
+
+<!-- 커스텀 커서 -->
+<div class="cur" id="cur" aria-hidden="true"><div class="cur-ring"></div></div>
+<div class="cur-label" id="curLabel" aria-hidden="true"><span></span></div>
+
+<!-- 첫 화면 -->
+<div id="intro"><span data-site="title">경험디자인</span></div>
+
+<script>const sample={"site":{"title":"경험디자인Ⅱ","description":"경험디자인Ⅱ는 일상과 사회의 문제를 사용자의 관점에서 탐구하는 수업입니다. 학생들은 한 학기 동안 사용자 조사를 바탕으로 문제를 구체화하고, 시나리오와 프로토타입을 통해 자신이 제안한 디자인이 누구의 경험을 어떻게 바꿀 수 있는지 살펴봅니다.","roleLabel":"지도교수","roleName":"이보람","footerLeft":"2026년 2학기　경험디자인Ⅱ　01분반","footerCenter":"© 2026 The respective authors. All rights reserved.","footerRight":"국민대학교 시각디자인학과　지도교수 이보람","autoplaySec":0,"idleReturnSec":0},"works":[{"id":"0","title":"보라구!","names":"이지은, 최창현","color":"#dfc6ff","thumb":{"file":"0cover.jpg","kind":"image","portrait":false},"hover":{"file":"001-1.jpg","kind":"image","portrait":false,"label":"보라구! 한눈에 보기","desc":"불법 웹툰 이용이 계속되는 세 가지 이유와, 그것을 탐색·감상·선물로 푸는 서비스 소개"},"summary":"흩어진 웹툰을 한곳에서 찾고, 좋아하는 작품을 한 화 선물로 권하는 웹툰 통합 탐색 서비스","texts":["불법 웹툰을 보는 사람도 그것이 불법인 줄은 압니다. 그런데도 행동이 바뀌지 않는 데는 세 가지 이유가 있었습니다. 작품이 여러 플랫폼에 흩어져 있어 찾기 번거롭고, 회차마다 결제하다 보면 비용 부담이 커집니다. 새 작품은 재미있을지 모르는 상태에서 먼저 돈을 내야 한다는 부담도 있습니다. 저희는 사용자의 인식을 바꾸려 하기보다 사용자가 선택하는 환경을 바꾸는 데서 기회를 보았습니다. 정식으로 보는 쪽이 더 쉽고 즐거워지게 만드는 것입니다.","먼저 자료 조사로 불법 유통의 피해 규모와, 차단해도 대체 사이트가 다시 생기는 현실을 확인했습니다. 이어 웹툰 이용자 7명을 인터뷰해 불편을 탐색의 어려움, 경제적 부담, 불확실성의 세 갈래로 묶고, 대표 사용자(페르소나)를 세웠습니다. 여기서 “인식보다 환경을 바꿔야 한다”는 핵심 인사이트를 얻어 세 문제에 대응하는 세 해결책(한곳에서 탐색, 유리한 이용 조건 찾기, 함께 즐기기)을 정했습니다. 그다음 화면 구조(IA)를 짜고, 데스크톱과 휴대폰에서 실제로 눌러 볼 수 있는 웹 프로토타입을 만들어 직접 써 보며 화면을 고쳐 나갔습니다.","“웹툰을 탐색하는 순간부터, 만화를 읽는 것처럼.” 웹툰의 컷 분할과 말풍선, 흑백의 선을 인터페이스에 옮겼습니다. 홈에서는 추천 작품이 사선으로 잘린 컷으로, 독자의 추천 한마디가 말풍선으로, 저장한 작품의 새 회차가 책등으로 나타납니다. 로고는 만화경에서 착안한 여섯 조각으로 다양한 작품과 취향이 연결되는 모습을 담았고, 보라색은 이름 ‘보라구’와 추천의 뜻을 강조합니다.","① 탐색: 작품명이나 작가명으로 여러 플랫폼에 흩어진 웹툰을 한 번에 찾습니다. ② 감상: 작품과 회차를 고르면 정식 연재 플랫폼으로 이동해 바로 봅니다. ③ 선물: 추천 한마디와 함께 한 화 쿠폰을 선물하고, 받는 사람은 쿠폰을 뜯어서 받아 새 작품을 부담 없이 경험합니다. 결과물은 데스크톱과 모바일에서 동작하는 웹 프로토타입입니다. 결제와 쿠폰은 모의 기능이고 가상 작품의 표지는 AI로 만든 예시이며, 실제 작품 「디센드 디퍼」(네이버 도전만화, 작가 초마뱀)만 작가 허락을 받아 공식 회차로 실제 연결했습니다."],"pics":[[{"file":"001-1.jpg","kind":"image","portrait":false,"label":"보라구! 한눈에 보기","desc":"불법 웹툰 이용이 계속되는 세 가지 이유와, 그것을 탐색·감상·선물로 푸는 서비스 소개"}],[{"file":"002-1.jpg","kind":"image","portrait":false,"label":"리서치에서 인사이트까지","desc":"자료 조사, 이용자 7명 인터뷰, 페르소나를 거쳐 ‘인식이 아니라 환경을 바꾼다’는 방향을 정한 과정"},{"file":"002-2.jpg","kind":"image","portrait":false,"label":"해결책에서 웹사이트까지","desc":"세 가지 해결책을 화면 구조로 옮기고, 클릭되는 프로토타입을 만들어 써 보며 고친 과정"}],[{"file":"003-1.jpg","kind":"image","portrait":false,"label":"만화를 읽는 것 같은 화면","desc":"추천 작품은 사선 컷으로, 독자의 추천은 말풍선으로, 새 회차는 책등으로 보여 주는 홈 화면"}],[{"file":"004-1.jpg","kind":"image","portrait":false,"label":"한곳에서 찾고 정식 플랫폼에서 본다","desc":"작품명으로 여러 플랫폼의 작품을 찾고, 회차를 누르면 공식 페이지가 열리는 흐름"},{"file":"004-2.jpg","kind":"image","portrait":false,"label":"한 화 선물로 권하기","desc":"작품에서 선물하기를 눌러 말풍선에 추천 한마디를 쓰고 한 화 쿠폰과 함께 보내는 세 단계"},{"file":"004-3.jpg","kind":"image","portrait":false,"label":"쿠폰을 뜯어서 받기","desc":"선물 알림을 받고 말풍선과 쿠폰을 확인한 뒤 당겨 뜯어 내 서재에 넣는 네 단계"}]],"links":["https://boragu-toon.github.io"]},{"id":"1","title":"소토리","names":"김미섬, 김지원, 전혜영","color":"#ffdaa2","thumb":{"file":"1cover.jpg","kind":"image","portrait":false},"hover":null,"summary":"작은 정리 미션과 물건 기록으로 정리를 미루는 사람들이 꾸준한 정리 습관을 기르도록 돕는 서비스, Sortory.","texts":["물건을 사용하지 않으면서도 버리지 못해 정리를 미루는 사람들의 일상에 주목했다. 9명을 대상으로 진행한 설문과 인터뷰에서 추억, 구매 비용에 대한 아까움, 다시 사용할 가능성 등으로 물건의 처분을 망설이는 모습을 확인했다. 또한 정리를 시작하더라도 판단을 미룬 물건이 다시 공간에 남는 문제가 반복되었다. 이에 정리의 어려움을 단순히 공간의 문제가 아닌 물건에 대한 판단과 행동의 문제로 바라보고, 정리의 시작부터 판단과 처분까지 돕는 경험을 제안하고자 했다.","설문과 인터뷰에서 수집한 내용을 어피니티 다이어그램으로 정리하고, 페르소나와 사용자 여정 지도를 통해 단계별 어려움을 분석했다. 초기에는 물건의 가치와 공간의 상태를 함께 분류했으나, 두 요소를 구분하면서 정리를 미루는 원인과 행동의 관계를 구체화했다. 이를 바탕으로 정리 시작, 물건 판단, 처분, 습관 형성의 단계에 필요한 기능을 설계했다. 이후 피드백을 반영해 공간 인식 기능을 제외하고 정리 전후 사진 기록을 강화했으며, 물건 영수증의 입력 과정을 간소화했다.","소토리(Sortory)는 현실의 정리 행동과 게임 속 공간의 변화를 연결하는 정리 습관 형성 서비스다. 1분, 5분, 15분 단위의 정리 미션으로 시작의 부담을 낮추고, 물건 영수증을 통해 물건의 가치와 필요성을 돌아보도록 돕는다. 정리 활동에 따라 도토리를 획득하고, 사용자의 방에 숨어 사는 다람쥐 소토의 공간도 변화한다. 작은 정리 행동이 쌓여 지속적인 습관으로 이어지는 경험을 제안한다.","사용자는 책상 위 5분 정리 미션을 선택하고 정리 전후의 모습을 사진으로 기록한다. 정리 중 발견한 물건은 물건 영수증에 기록하고 보관, 보류, 판매, 기부, 처분 중 하나를 선택한다. 보류한 물건은 이후 다시 판단하고, 판매와 기부는 관련 기능으로 연결된다. 미션을 완료하면 도토리를 획득하고 게임 속 공간의 변화를 확인할 수 있다. 이러한 경험을 프로토타입으로 구현했으며, 정리의 부담을 줄이고 자신의 소비와 보관 습관을 돌아보며 지속적인 정리 행동을 형성할 수 있기를 기대한다."],"pics":[[{"file":"101-1.jpg","kind":"image","portrait":true,"label":"시작 화면","desc":"Sortory 로고가 나타나는 앱 시작 화면"},{"file":"101-2.jpg","kind":"image","portrait":true,"label":"소토와의 첫 만남","desc":"방 어딘가에 숨어 사는 다람쥐 소토가 인사하는 온보딩 화면"},{"file":"101-3.jpg","kind":"image","portrait":true,"label":"문제 상황","desc":"좋아하는 물건이 쌓여 어디부터 정리할지 막막해진 상황"},{"file":"101-4.jpg","kind":"image","portrait":true,"label":"해결 방향","desc":"미션, 도토리, 보금자리 꾸미기로 작은 정리를 즐거운 변화로 바꾸는 방법"},{"file":"101-5.jpg","kind":"image","portrait":true,"label":"카메라 권한","desc":"정리 전후 기록을 위해 카메라 권한을 부담 없이 안내하는 화면"}],[{"file":"102-1.jpg","kind":"image","portrait":true,"label":"오늘의 미션","desc":"1분·5분·15분 중 작은 미션을 골라 바로 시작하는 화면"},{"file":"102-2.jpg","kind":"image","portrait":true,"label":"정리 전 기록","desc":"정리 전 모습을 같은 구도로 촬영하는 카메라 화면"},{"file":"102-3.jpg","kind":"image","portrait":true,"label":"타이머 정리","desc":"남은 시간만 보여 정리에 집중하게 하는 타이머 화면"},{"file":"102-4.jpg","kind":"image","portrait":true,"label":"미션 미완료","desc":"시간 안에 끝내지 못해도 다시 시작하도록 다독이는 화면"},{"file":"102-5.jpg","kind":"image","portrait":true,"label":"정리 후 확인","desc":"슬라이더로 실제 정리 전후를 비교하는 화면"},{"file":"102-6.jpg","kind":"image","portrait":true,"label":"미션 완료","desc":"정리 영수증과 도토리 보상을 함께 확인하는 화면"}],[{"file":"103-1.jpg","kind":"image","portrait":true,"label":"홈 · 보금자리","desc":"소토의 보금자리와 오늘의 미션 하나를 중심에 둔 홈 화면"},{"file":"103-2.jpg","kind":"image","portrait":true,"label":"보금자리 변화 전","desc":"물건이 흩어진 소토의 보금자리"},{"file":"103-3.jpg","kind":"image","portrait":true,"label":"보금자리 변화 후","desc":"정리를 마치자 깨끗해진 소토의 보금자리"}],[{"file":"104-1.jpg","kind":"image","portrait":true,"label":"정리 기록","desc":"전후 사진 중심의 그리드로 쌓이는 정리 기록"},{"file":"104-2.jpg","kind":"image","portrait":true,"label":"정리 기록 상세 · 책상 전","desc":"책상 정리 전 사진을 크게 보는 화면"},{"file":"104-3.jpg","kind":"image","portrait":true,"label":"정리 기록 상세 · 책상 후","desc":"책상 정리 후 사진을 크게 보는 화면"},{"file":"104-4.jpg","kind":"image","portrait":true,"label":"정리 기록 상세 · 주방 전","desc":"주방 정리 전 사진을 크게 보는 화면"},{"file":"104-5.jpg","kind":"image","portrait":true,"label":"정리 기록 상세 · 주방 후","desc":"주방 정리 후 사진을 크게 보는 화면"},{"file":"104-6.jpg","kind":"image","portrait":true,"label":"물건 영수증","desc":"물건을 산 이유와 마음의 변화를 모아 보는 영수증 목록"},{"file":"104-7.jpg","kind":"image","portrait":true,"label":"물건 영수증 목록","desc":"저장한 물건 영수증을 펼쳐 본 화면"},{"file":"104-8.jpg","kind":"image","portrait":true,"label":"물건 영수증 필터","desc":"보관·보류·판매·기부·처분으로 영수증을 걸러 보는 화면"},{"file":"104-9.jpg","kind":"image","portrait":true,"label":"물건 영수증 작성","desc":"모든 입력이 선택인 가벼운 영수증 작성 화면"},{"file":"104-10.jpg","kind":"image","portrait":true,"label":"추가 정보","desc":"구매일과 샀을 때·지금의 마음을 선택형으로 남기는 화면"},{"file":"104-11.jpg","kind":"image","portrait":true,"label":"물건 영수증 상세","desc":"산 이유와 마음의 변화를 표정으로 확인하는 화면"},{"file":"104-12.jpg","kind":"image","portrait":true,"label":"물건 판단","desc":"보관·보류와 판매·기부·처분 중 스스로 결정하는 화면"},{"file":"104-13.jpg","kind":"image","portrait":true,"label":"산 이유 선택","desc":"물건을 산 이유를 고르거나 건너뛸 수 있는 화면"},{"file":"104-14.jpg","kind":"image","portrait":true,"label":"커뮤니티","desc":"정리 인증과 고민을 나누는 커뮤니티 홈"},{"file":"104-15.jpg","kind":"image","portrait":true,"label":"게시글","desc":"정리 인증 글에 공감과 댓글을 남기는 화면"},{"file":"104-16.jpg","kind":"image","portrait":true,"label":"게시글 작성","desc":"정리 전후 사진과 이야기를 공유하는 작성 화면"},{"file":"104-17.jpg","kind":"image","portrait":true,"label":"친구","desc":"함께 정리하는 친구 목록"},{"file":"104-18.jpg","kind":"image","portrait":true,"label":"친구 프로필","desc":"친구의 보금자리를 구경하고 공동 정리에 초대하는 화면"},{"file":"104-19.jpg","kind":"image","portrait":true,"label":"공동 정리방","desc":"정리할 곳과 시간을 정해 친구를 초대하는 화면"},{"file":"104-20.jpg","kind":"image","portrait":true,"label":"공동 정리 타이머","desc":"친구와 같은 시간에 각자의 공간을 정리하는 화면"},{"file":"104-21.jpg","kind":"image","portrait":true,"label":"공동 정리 완료","desc":"함께 정리를 마치고 보상을 받는 화면"},{"file":"104-22.jpg","kind":"image","portrait":true,"label":"중고 판매","desc":"안 쓰는 물건을 이웃과 나누는 중고 판매 목록"},{"file":"104-23.jpg","kind":"image","portrait":true,"label":"상품 상세","desc":"판매 중인 물건의 정보를 확인하는 화면"},{"file":"104-24.jpg","kind":"image","portrait":true,"label":"판매글 작성","desc":"물건 사진과 가격, 설명을 입력하는 화면"},{"file":"104-25.jpg","kind":"image","portrait":true,"label":"판매 내역","desc":"판매 중·판매 완료 물건과 거래 상태를 모아 보는 화면"},{"file":"104-26.jpg","kind":"image","portrait":true,"label":"기부","desc":"물건을 필요한 곳으로 보낼 기부 단체 목록"},{"file":"104-27.jpg","kind":"image","portrait":true,"label":"기부 신청","desc":"기부 단체와 물품을 선택하는 화면"},{"file":"104-28.jpg","kind":"image","portrait":true,"label":"기부 증서","desc":"나눔을 기록으로 남기는 기부 증서"},{"file":"104-29.jpg","kind":"image","portrait":true,"label":"내 정보","desc":"프로필과 도토리, 내역을 모아 보는 화면"},{"file":"104-30.jpg","kind":"image","portrait":true,"label":"프로필 수정","desc":"닉네임과 소개를 바꾸는 화면"},{"file":"104-31.jpg","kind":"image","portrait":true,"label":"도토리 내역","desc":"도토리를 얻고 쓴 내역을 확인하는 화면"},{"file":"104-32.jpg","kind":"image","portrait":true,"label":"도토리 사용","desc":"도토리로 보금자리를 꾸미고 적립 기준을 확인하는 화면"},{"file":"104-33.jpg","kind":"image","portrait":true,"label":"앱 설정","desc":"알림과 화면, 앱 정보를 관리하는 설정 화면"}]],"links":["https://www.figma.com/proto/cz9dwXCXaYPTwvv7sgl73K/Sortory?node-id=230-39660&p=f&t=op2LU9MH1y2gBQwE-1&scaling=min-zoom&content-scaling=fixed&page-id=230%3A31021&starting-point-node-id=230%3A39660&show-proto-sidebar=1","https://jix1kim.github.io/sortory-mobile/?v=white9"]},{"id":"2","title":"접으면 끝, 소분 맞춤형 보관 용기","names":"남진영, 우지현","color":"#c3e6cc","thumb":{"file":"2cover.jpg","kind":"image","portrait":false},"hover":{"file":"201-1.png","kind":"image","portrait":false,"label":"문제 상황","desc":"심층 인터뷰에서 확인한 불편사항"},"summary":"1인 가구의 편리한 음식 보관을 위해 접이식 구조와 보관 안내 스티커를 적용한 배달 용기 디자인.","texts":["1인 가구는 배달 음식을 한 번에 다 먹기 어려워 남은 음식을 보관하는 경우가 많다. 이때 별도의 용기에 옮겨 담는 과정이 번거로워 기존 배달 용기 그대로 보관하게 되는데, 부피가 큰 용기는 냉장고 공간을 많이 차지한다. 또한 보관한 음식의 종류나 날짜를 잊어버려 음식을 버리는 경우도 있다. 이러한 문제를 바탕으로 배달 용기 자체를 보관 용기로 활용하고, 음식의 보관 정보를 쉽게 확인할 수 있도록 기존의 배달 음식 이용 경험을 개선하고자 했다.","남은 음식의 보관 과정에서 발생하는 불편함을 용기의 구조와 정보 전달 방식으로 나누어 접근했다. 초기에는 보쌈, 탕, 치킨, 피자 등 다양한 메뉴를 대상으로 소분이 가능한 용기 구조를 검토했다. 이후 접는 방식과 용기의 형태를 비교하며 치킨과 피자 용기를 중심으로 발전시켰다. 또한 용기를 접어 보관하더라도 내부에 어떤 음식이 있는지 알기 어렵다는 점을 고려해 스티커의 구성과 부착 위치를 수정하고, 용기 사용 방법 안내와 보관 정보 기록 기능을 함께 적용했다.","‘접으면 끝, 보관 용기 완성’을 콘셉트로, 접어서 크기를 줄일 수 있는 배달 용기와 용기에 부착하는 안내 스티커를 제안했다. 용기 내부를 두 칸으로 나누고, 식사 후 비워진 칸의 벽면을 절취선을 따라 뜯어 접으면 남은 음식이 담긴 칸의 뚜껑이 되도록 설계했다. 스티커는 용기의 사용 방법을 안내하며, 보관 시에는 음식의 종류와 섭취 예정일을 기록하는 라벨로 활용할 수 있도록 구성했다.","사용자는 배달 음식을 받은 뒤 먹을 만큼만 섭취하고, 비워진 칸을 뜯어 접어 남은 음식을 보관한다. 이후 용기에 부착된 스티커에 메뉴와 섭취 예정일을 기록하고 냉장고에 넣는다. 설계된 치킨 용기의 규격을 기준으로 변형 후 보관 면적은 약 61% 줄어든다. 별도 용기에 옮겨 담는 수고를 덜고, 스티커를 통해 남은 음식을 제때 다시 먹도록 돕는 것이 목표다. 실제 보관 편의성과 재섭취율의 변화는 아직 검증하지 않았다."],"pics":[[{"file":"201-1.png","kind":"image","portrait":false,"label":"인터뷰에서 드러난 불편","desc":"심층 인터뷰에서 확인한 불편사항"},{"file":"201-2.png","kind":"image","portrait":false,"label":"디자인 개입 지점","desc":"디자인으로 해결할 수 있는 과정 선정"}],[{"file":"202-1.png","kind":"image","portrait":false,"label":"용기 재질 선정","desc":"플라스틱과 종이 재질 중 종이 재질을 선택"},{"file":"202-2.png","kind":"image","portrait":false,"label":"용기 사용 과정 정리","desc":"치킨과 피자 용기의 사용 과정을 그린 초안"},{"file":"202-3.png","kind":"image","portrait":false,"label":"스티커 시안 개선","desc":"메뉴와 날짜를 직접 기재할 수 있게 하고, 레이아웃을 정리한 과정"}],[{"file":"203-1.png","kind":"image","portrait":false,"label":"용기 형태","desc":"용기 기본 형태와 변형된 형태"},{"file":"203-2.png","kind":"image","portrait":false,"label":"전개도와 구조","desc":"용기 전개도, 구조, 구성 요소 설명"},{"file":"203-3.png","kind":"image","portrait":false,"label":"절취선 설계","desc":"용기 절취선 설명"},{"file":"203-4.png","kind":"image","portrait":false,"label":"안내 스티커","desc":"스티커 디자인, 구성 요소 설명"}],[{"file":"204-1.png","kind":"image","portrait":false,"label":"사용 장면","desc":"사용 시나리오 전반"},{"file":"204-2.png","kind":"image","portrait":true,"label":"결과물","desc":"최종 포스터 1"},{"file":"204-3.png","kind":"image","portrait":true,"label":"결과물","desc":"최종 포스터 2"},{"file":"204-4.png","kind":"image","portrait":true,"label":"결과물","desc":"최종 포스터 3"}]],"links":[]},{"id":"3","title":"웨이포인트","names":"박서진","color":"#ffb9a6","thumb":{"file":"3cover.jpg","kind":"image","portrait":false},"hover":{"file":"301-1.jpg","kind":"image","portrait":false,"label":"문제 제기","desc":"화재 피해와 경보를 듣고도 바로 움직이지 않는 사람들에 대한 질문"},"summary":"경보가 울릴 때, 지금 상황을 스스로 판단하도록 돕는 화재 정보 서비스","texts":["화재 경보는 사람을 살리기 위해 울리지만, 알려주는 것은 '화재가 감지되었다'는 사실뿐입니다. 최근 3년간 오작동 출동은 해마다 11만 건이 넘었고, 사람들은 진짜인지, 어디서 났는지 몰라 바로 움직이지 않고 확인부터 합니다. 판단에 필요한 정보를 제공해 이 확인 시간을 줄이는 것을 개선 지점으로 삼았습니다.","화재 사례 기사와 국내외 연구를 검토하고, 48명에게 설문을 진행했습니다. 이어 2명을 인터뷰해 경보를 들었을 때의 행동을 파악하고, 조사 결과를 페르소나와 저니맵으로 정리했습니다. 대상을 거주자에서 직원과 손님까지 넓혔고, 진짜인지, 어디인지, 왜 울렸는지 모르는 지점을 화면 요소로 바꿨습니다. 알림 범위는 고정 거리 대신 내가 속한 곳에서 시작해 화재 크기에 따라 단계적으로 넓히도록 설계했습니다.","WAY POiNT는 화재 경보를 들은 사람이 지금 상황을 스스로 판단하도록 돕는 정보 서비스입니다. 문자 속 링크를 누르면 웹에서 불의 위치, 정보 타임라인, 내 위치와의 관계, 확산 범위를 확인할 수 있습니다. 서비스의 흐름은 경보, 화재, 종료의 세 단계로 설명합니다. 화면에서는 세부 상황을 여섯 가지로 구분해 색으로 표시합니다. 애플워치에서도 현재 상태와 내 위치를 확인할 수 있습니다.","조형관 4층에 경보가 울리면 사용자는 문자 속 링크를 열어 경보가 울린 곳과 내 위치, 확인 중인 상황을 봅니다. 화재가 확인되면 화면의 색과 지도가 바뀌고, 필요할 때 비상구 위치 보기를 눌러 워치의 길 안내를 따라갑니다. 상황이 끝나면 진화인지 오경보인지와 그 경과를 확인합니다."],"pics":[[{"file":"301-1.jpg","kind":"image","portrait":false,"label":"문제 제기","desc":"화재 피해와 경보를 듣고도 바로 움직이지 않는 사람들에 대한 질문"},{"file":"301-2.jpg","kind":"image","portrait":false,"label":"사용자 상황","desc":"거주자, 직원, 손님이 경보 앞에서 필요로 하는 정보"},{"file":"301-3.jpg","kind":"image","portrait":false,"label":"문제 정의","desc":"경보는 울렸다는 사실만 알려 사람들이 바깥에서 정보를 찾게 되는 흐름"}],[{"file":"302-1.jpg","kind":"image","portrait":false,"label":"경보 범위 재설계","desc":"장소의 성격과 화재 크기에 따라 단계적으로 넓어지는 알림 범위"}],[{"file":"303-1.jpg","kind":"image","portrait":false,"label":"상태별 색상","desc":"경보, 화재, 확산, 진화, 오경보, 평시를 색으로 구분한 화면"}],[{"file":"304-1.jpg","kind":"image","portrait":false,"label":"세 단계 구성","desc":"경보의 정보에 따라 휴대폰에 보이는 화면"},{"file":"304-2.jpg","kind":"image","portrait":false,"label":"확인 과정","desc":"문자 링크를 열어 위치, 진행 상황, 연락처를 확인하는 장면"},{"file":"304-3.jpg","kind":"image","portrait":false,"label":"비상구 길찾기","desc":"애플워치에서 비상구까지 방향을 따라가는 화면"}]],"links":[]},{"id":"4","title":"숏봉: 짧고 가볍게, 일상의 틈에 하는 동네 기반 봉사","names":"전민경","color":"#d5ed92","thumb":{"file":"4cover.jpg","kind":"image","portrait":false},"hover":{"file":"401-1.jpg","kind":"image","portrait":false,"label":"봉사 참여의 감소","desc":"자원봉사가 줄고 봉사에서 2030 비중이 적은 현황과 기존 봉사 플랫폼의 불편"},"summary":"숏봉은 30분 단위의 짧은 봉사를 숏폼처럼 빠르게 탐색하고 신청하는 동네 기반 2030 봉사 플랫폼입니다. 봉사로 만든 변화를 ‘결실’로 보여주어 지속적인 참여를 유도합니다.","texts":["자원봉사자 수는 2019년 약 2,922만 명에서 2023년 약 1,351만 명으로 4년 새 약 54% 줄었고, 그중 2030의 비중은 22.3%에 그칩니다. 심층 인터뷰에서 2030은 따로 시간을 내야 하는 부담, 시작하기 어려운 막막함, 정보에 대한 불신, 활동 이후 의미를 알 수 없는 아쉬움을 이야기했습니다. 따라서 일상 속 짧은 여유 시간을 활용해 쉽게 봉사를 시작하고, 참여의 가치를 체감하며 지속할 수 있는 경험을 설계하고자 합니다.","20~30대의 봉사 참여가 낮은 이유를 알아보기 위해 통계를 분석하고 설문조사를 진행했습니다. 직접 봉사 현장에 참여하고, 봉사 참여도가 높은 5명과 낮은 3명을 심층 인터뷰했습니다. 그 결과, 시간 · 시작 · 탐색 · 지속의 네 가지 문제를 도출했습니다. 시간적 부담과 복잡한 신청 과정뿐 아니라 봉사 이후 자신의 기여가 어떤 변화를 만들었는지 체감하기 어렵다는 점을 발견했습니다. 이를 바탕으로 '봉사 참여 장벽 낮추기'와 '꾸준한 참여 돕기'를 목표로 정하였습니다.","숏봉은 30분 단위의 짧은 봉사를 숏폼처럼 탐색하고 바로 신청하는 2030 동네 기반 봉사 플랫폼입니다. 위치 기반 지도와 캘린더 연계 추천으로 지금 참여할 수 있는 봉사를 제안하고, 기관 인증과 후기를 통해 신뢰를 높입니다. 봉사 후에는 활동 인증과 후기를 기록하고, 기관이 공유하는 활동의 변화를 ‘결실’로 보여주어 참여의 가치를 체감하고 다음 봉사로 이어지도록 합니다.","약속 전 1시간이 비는 사용자에게 캘린더 알림으로 근처 ‘유기견 산책’ 30분 봉사를 추천합니다. 숏봉 후기로 현장을 미리 확인하고 한 번의 터치로 신청합니다. 현장에서 QR로 체크인하고 짧은 영상을 촬영하면 인증용 사진 세 컷이 자동으로 만들어집니다. 여기에 별점과 한 줄 후기를 더해 공유합니다. 며칠 후에는 산책시킨 유기견의 입양 소식과 같은 ‘봉사 후 이야기’를 받아봅니다. 이처럼 봉사를 특별히 시간을 내야 하는 일이 아닌 일상의 틈에서 실천할 수 있는 경험으로 전환하고, 자신의 기여가 만든 변화를 체감해 지속적인 참여로 이어지도록 합니다."],"pics":[[{"file":"401-1.jpg","kind":"image","portrait":false,"label":"봉사 참여의 감소","desc":"자원봉사가 줄고 봉사에서 2030 비중이 적은 현황과 기존 봉사 플랫폼의 불편"}],[{"file":"402-1.jpg","kind":"image","portrait":false,"label":"심층 인터뷰","desc":"고참여자와 저참여자의 봉사를 계속하게 하는 요인과 시작하지 못하는 이유"}],[{"file":"403-1.jpg","kind":"image","portrait":false,"label":"핵심 기능","desc":"참여 장벽을 낮추는 지도 탐색과 틈새 추천, 꾸준한 참여를 돕는 봉사 정보와 결실 피드백"}],[{"file":"404-1.jpg","kind":"image","portrait":false,"label":"홈","desc":"숏폼 카드를 넘기며 지금 갈 수 있는 봉사를 고르고, 지도와 시간 필터로 내 주변 봉사를 찾는 장면"},{"file":"404-2.jpg","kind":"image","portrait":false,"label":"봉사 인증 · 숏봉 후기","desc":"현장에서 촬영한 영상으로 3컷 인증을 만들고 별점과 후기를 공유하는 과정"},{"file":"404-3.jpg","kind":"image","portrait":false,"label":"캘린더 연계","desc":"캘린더 속 약속 사이 빈 시간을 읽어 근처의 가벼운 봉사를 알림으로 추천하는 장면"},{"file":"404-4.jpg","kind":"image","portrait":false,"label":"결실 리포트","desc":"봉사 이후 기관이 올린 변화를 결실로 확인하고 아카이브와 월간 리캡으로 모아 공유하는 화면"}]],"links":["https://www.figma.com/proto/UjKjhAOYn5KSRGo8sUy2GX/%EA%B2%BD%ED%97%98%EB%94%94%EC%9E%90%EC%9D%B82?node-id=298-2476&viewport=276%2C572%2C0.15&t=TPGZApMXpeJTX1vL-1&scaling=min-zoom&content-scaling=fixed&starting-point-node-id=298%3A2476&show-proto-sidebar=1&page-id=298%3A2475"]},{"id":"5","title":"도서관에 책이 없어!","names":"송영광, 오유진, 현병수","color":"#b8d7ff","thumb":{"file":"5cover.jpg","kind":"image","portrait":false},"hover":{"file":"501.jpg","kind":"image","portrait":false,"label":"프로젝트 도입","desc":"프로젝트에서 다루고자 하는 대상에 대해 설명하는 부분"},"summary":"청구기호를 이용하는 기존의 도서 탐색 경험의 불편함에 문제를 제기하며 데이터를 통해 더 효과적인 정보 제공 방식을 검증하는 프로젝트입니다.","texts":["도서관에서 원하는 책을 찾기 위해서는 검색 결과에 표시된 청구기호와 실제 서가의 청구기호를 비교해야 합니다. 그러나 작고 복잡한 문자와 숫자, 유사한 기호의 반복은 도서 탐색을 어렵게 만들며, 이용자와 근로자 모두에게 불편을 유발합니다. 저희는 이러한 불편이 실제 도서 탐색 경험에서 어떻게 나타나는지 살펴보았습니다. 대부분의 이용자는 청구기호를 잘 알지 못하거나, 제대로 활용하지 못하였습니다. 수많은 책이 꽂힌 서가를 오가며 작고 복잡한 청구기호를 비교하는 과정에서 적지 않은 스트레스를 느낀다고 답변하였습니다. 이때, 도서 탐색 경험에서 오직 청구기호에만 의존해야 하는 경험에 새로운 정보를 제공하거나, 기존 청구기호를 보여 주는 방식에 변화를 줄 수 있다고 판단했습니다.","저희는 먼저 사용자가 전달받은 정보와 실제 도서관에서 마주하는 시각 정보 간의 괴리에 집중했습니다. 국내외의 수많은 도서관이 도서 검색 시 텍스트 정보와 함께 앞표지 이미지를 제공하는데, 도서 탐색 경험에서 실제로 마주하는 것은 도서의 책등 부분이기 때문입니다. 국내외 여러 논문을 읽어본 결과, 책등의 이미지를 직접 제공하는 경우는 없으나 도서를 자동 인식하거나 분류하는 과정에서 해당 데이터를 활용하고 있는 것을 알게 되었습니다. 또한 도서관 근로 학생들과의 인터뷰를 통해 도서를 찾는 과정에서 청구기호를 구성하는 5가지 요소들 중에서도 도서기호를 가장 많이 비교하며, 도서기호가 잘려나가거나 헷갈리는 경우에 책을 찾는 데에 오래 걸리거나 잘못된 위치에 꽂게 되는 문제가 발생한다는 점에서 착안하여, 청구기호의 배열과 위계를 나누는 것에 집중하게 되었습니다. 이를 바탕으로 책등 이미지와 청구기호 표시 방식에 관한 세 가지 아이디어를 도출하고, 조건별로 책을 찾는 시간과 정확도를 비교했습니다.","저희가 제안하는 결과물은 직관적이고 간단합니다. 첫 번째는 기존의 도서 검색 시 책 제목, 청구기호 및 기타 텍스트 정보와 앞표지를 제공하는 시스템에서 책등 이미지를 추가로 제공하는 것입니다. 사용자가 실제로 보게 되는 정보를 기존에 제공되는 정보에 추가로 제공하여, 사용자가 시각적 정보와 텍스트 정보를 함께 활용하여 더욱 빠르고 직관적인 탐색 과정에 참여할 수 있도록 돕습니다. 라벨의 위계와 배치 또한 기존 도서관에서 활용하는 라벨과 동일한 규격에서 구현하며, 가장 많이 비교하게 되는 정보에 집중할 수 있도록 도우며 도서 두께가 어느 정도 얇더라도 앞표지까지 잘려나가지 않도록 조정하여 사용자가 빠르게 정보를 비교할 수 있도록 합니다.","이용자가 도서를 대출하기 위해 도서관을 찾았습니다. 휴대폰으로 도서관 홈페이지에 접속하여 원하는 책을 검색합니다. 청구기호와 책 앞표지, 책등을 확인합니다. 843번 도서이며, 책등은 노란색 바탕에 붉은 글자가 들어갑니다. 청구기호 앞부분을 보며 843번대 영역의 서가로 이동합니다. 해당 서가를 눈으로 훑으며 노란색 책을 찾습니다. 노란색 책 중에서도 붉은 글자가 들어간 책을 찾습니다. 해당 책을 꺼내어 보며 제목과 앞표지까지 맞는지 확인합니다. 실제로 책등을 제공했을 때, 책등을 제공하지 않았을 때보다 평균 약 52초 시간이 단축되는 것을 검증하였습니다. 근로자 또한 도서 탐색 과정에서 책등과 강조된 도서기호를 통해 시간이 단축되고 업무 피로도가 감소할 것으로 기대됩니다."],"pics":[[{"file":"501.jpg","kind":"image","portrait":false,"label":"도서 탐색의 어려움","desc":"검색 결과와 실제 서가에서 청구기호를 비교할 때 겪는 불편"}],[{"file":"502.jpg","kind":"image","portrait":false,"label":"아이디어 제시","desc":"리서치 데이터를 분석한 내용을 기반으로 문제를 해결하기 위한 3가지 아이디어를 제시"}],[{"file":"503-1.jpg","kind":"image","portrait":false,"label":"온라인 도서 탐색 테스트","desc":"청구기호의 표시 방식과 책등 이미지 제공 여부에 따른 탐색 시간과 정답률 비교"},{"file":"503-2.jpg","kind":"image","portrait":false,"label":"책등 이미지 제공 효과 검증","desc":"정보 제공 순서를 바꾼 두 차례의 테스트에서 확인한 평균 탐색 시간 변화"}],[{"file":"504.jpg","kind":"image","portrait":false,"label":"도서 검색 결과와 라벨 디자인","desc":"책등 이미지와 도서기호 강조 방식을 적용한 최종안"},{"file":"library-print-1791.jpg","kind":"image","portrait":false,"label":"전시 포스터","desc":"도서 탐색 실험과 디자인 제안을 한 장에 담은 포스터"},{"file":"library-print-1795.jpg","kind":"image","portrait":false,"label":"인쇄 세부","desc":"도서 검색 화면과 청구기호 라벨을 담은 포스터 하단"}]],"links":[]},{"id":"6","title":"키핑 장보기","names":"여선주, 송예은","color":"#aff1dd","thumb":{"file":"6cover.jpg","kind":"image","portrait":false},"hover":{"file":"601-1.png","kind":"image","portrait":false,"label":"문제와 기회","desc":"대학생 자취생의 식재료 활용과 처리 지연에 주목하고, 추가적인 관리 부담 없이 식사 계획의 변화에 대응하는 디자인 기회 도출."},"summary":"필요한 만큼만 필요한 순간에 받을 수 있는 서비스, 키핑 장보기.","texts":["대학생 자취생은 제한된 생활비와 불규칙한 일정으로 인해 구매한 식재료를 계획대로 소비하는 데 어려움을 겪는다. 사용자 인터뷰에서는 소량으로 구매하더라도 재료가 남거나, 남은 재료를 인지하고도 조리와 처리에 대한 부담으로 행동을 미루는 사례를 확인했다. 이에 식재료가 남는 결과보다 활용과 처리 행동이 지연되는 원인에 주목했다. 사용자에게 더 많은 관리를 요구하기보다 행동의 계기를 제공하고, 실행에 필요한 부담 자체를 줄이는 디자인 기회를 도출했다.","사용자 여정을 바탕으로 구매, 보관, 활용, 처리 단계별 네 가지 해결 아이디어를 탐색했다. 그중 관리해야 할 식재료의 양 자체를 줄일 수 있도록 구매와 수령을 분리하는 방식에 집중했다. 초기 분할 배송 방식의 보관 및 물류 비용 문제를 고려해 실물 대신 수령 권리를 보관하고, 기존 주문에 합배송하는 구조로 발전시켰다. 이후 비즈니스 사례 조사와 시나리오 기반 사용자 인터뷰를 통해 기업의 운영 조건과 사용자의 이용 부담을 고려한 서비스 구조 및 인터페이스를 구체화했다.","키핑 장보기는 기존 온라인 장보기 플랫폼에 적용하는 예약형 나눠받기 서비스다. 식재료를 한 번에 구매하되 필요한 양만 먼저 받고, 나머지는 디지털 수령 권리로 보관한다. 수령 예정일 전 알림을 통해 사용자는 받기, 미루기, 안 받기(적립금 전환) 중 하나를 선택할 수 있다. 기존 판매 단위의 가격적 이점을 유지하면서 변화하는 식사 계획에 유연하게 대응할 수 있는 B2B2C 서비스 솔루션을 제안한다.","상추 200g을 구매한 대학생 자취생은 필요한 100g만 먼저 받고 나머지는 키핑한다. 이후 수업과 과제로 식사 계획이 바뀌면, 수령 전 알림을 통해 남은 상추의 수령 일정을 미룰 수 있다. 서비스는 변경된 일정에 맞춰 다시 알림을 제공한다. 시나리오 기반 인터뷰에서는 이용 조건 안내 후 키핑 구매 선택 의향이 3명 중 2명에서 3명으로 변화했다. 실제 폐기 감소와 관리 부담 완화, 기업의 후속 구매 확대는 향후 실사용을 통해 검증할 기대효과다."],"pics":[[{"file":"601-1.png","kind":"image","portrait":false,"label":"문제와 기회","desc":"대학생 자취생의 식재료 활용과 처리 지연에 주목하고, 추가적인 관리 부담 없이 식사 계획의 변화에 대응하는 디자인 기회 도출."}],[{"file":"602-1.png","kind":"image","portrait":false,"label":"서비스 구조의 발전","desc":"실물 보관과 별도 재배송 방식에서 디지털 수령 권리와 기존 주문 합배송 방식으로 발전."}],[{"file":"603-1.png","kind":"image","portrait":false,"label":"키핑 장보기 콘셉트","desc":"필요한 양만 먼저 받고, 남은 수량은 받기, 미루기, 안 받기(적립금 전환) 중 하나를 선택하는 방식"}],[{"file":"604-1.png","kind":"image","portrait":false,"label":"키핑 이후의 사용자 경험","desc":"키핑 보관함에서 잔량을 확인하고 수령 전 알림을 통해 현재 식사 계획에 맞는 수령 방식을 결정한다."},{"file":"604-2.png","kind":"image","portrait":false,"label":"사용자의 수령 경험","desc":"현재의 식사 계획에 따라 받기, 미루기, 안 받기(적립금 전환) 중 하나를 선택하는 수령 결정 화면"},{"file":"605-1.png","kind":"image","portrait":false,"label":"선택에 따른 사용자 최종 결정","desc":"사용자의 선택에 따라 합배송, 일정 변경, 적립금 전환이 이루어지는 최종 결과 화면."}]],"links":[]},{"id":"7","title":"소리소문","names":"김시현","color":"#ffd1df","thumb":{"file":"7cover.jpg","kind":"image","portrait":false},"hover":{"file":"701-1.jpg","kind":"image","portrait":false,"label":"베이스에 남은 자국","desc":"수령 후에 발견한 찍힘을 계기로 악기를 맡기기 전과 돌려받은 뒤의 상태를 비교할 방법을 고민했습니다."},"summary":"연주자가 악기의 불편한 점을 기록하고, 자신의 상황에 맞는 방식으로 악기를 맡기고 돌려받을 수 있는 수리·셋업 서비스입니다.","texts":["수리점에서 돌려받은 베이스에 작은 자국이 있었습니다. 악기를 맡기기 전에도 있었던 자국인지 기억나지 않아 수리점에 문의하기가 망설여졌습니다. 이러한 경험을 계기로 연주자들의 악기 수리 경험을 조사했습니다. 설문 응답자 22명 중 11명은 실제로 연주해 봐야 수리 결과를 확인할 수 있는 부분이 있다고 답했습니다. 악기를 맡길 당시의 상태와 요청 사항을 기록하고, 수령 이후에도 이를 바탕으로 작업자와 소통할 수 있는 환경이 필요하다고 생각했습니다.","연주자 6명을 인터뷰한 결과, 작업자와 직접 조율하며 자신에게 맞는 연주감을 찾고 싶은 사람과 수리점을 여러 번 방문하는 데 부담을 느끼는 사람이 있었습니다. 이러한 차이를 반영해 악기를 맡기는 방식을 다양화했습니다. 이후 수리점 사장님과 프로토타입을 검토하며 실제 운영 가능성을 확인했습니다. 같은 증상이라도 악기 상태에 따라 작업 내용과 비용이 달라진다는 의견을 반영해, 예상 견적을 미리 제시하는 대신 유사한 작업의 결제 사례를 제공하도록 수정했습니다.","소리소문은 연주자의 생활 반경과 작업 참여 방식에 따라 악기 수리를 의뢰할 수 있는 서비스입니다. 작업자와 직접 상의할 수 있는 매장 방문, 학교나 학원에서 악기를 맡기고 찾는 거점 수거, 연주자 가까이 찾아오는 리페어 트럭의 세 가지 방식을 제안합니다. 어떤 방식을 선택하더라도 악기의 상태와 요청 사항, 작업 이력을 한곳에서 관리할 수 있습니다.","다음 합주를 앞둔 학생이 학교에서 베이스를 맡기는 상황을 프로토타입으로 구현했습니다. 학생은 수거일과 반환일을 확인하고, 학교에 비치된 케이스를 등록한 뒤 악기를 포장해 사진을 남깁니다. 프로토타입에서는 포장을 마치면 의뢰 상태가 ‘수거 대기’로 변경되고, 예약 이후에도 처음 작성한 요청 사항을 확인할 수 있습니다. 이를 통해 연주자가 수리점을 오가는 부담을 덜고, 악기를 돌려받은 뒤에도 기록을 바탕으로 수리 결과를 확인할 수 있을 것으로 기대합니다."],"pics":[[{"file":"701-1.jpg","kind":"image","portrait":false,"label":"베이스에 남은 자국","desc":"수령 후에 발견한 찍힘을 계기로 악기를 맡기기 전과 돌려받은 뒤의 상태를 비교할 방법을 고민했습니다."}],[{"file":"702-1.jpg","kind":"image","portrait":false,"label":"수리점 인터뷰로 바뀐 의뢰 화면","desc":"같은 증상도 원인에 따라 수리비가 달라져 불편한 점을 먼저 고르고 비슷한 작업의 결제 사례를 참고하도록 했습니다."}],[{"file":"703-1.jpg","kind":"image","portrait":false,"label":"악기를 맡기는 세 가지 방법","desc":"연주자는 상황에 맞춰 매장 방문 예약, 거점 수거, 리페어 트럭 예약 중 하나를 고릅니다."}],[{"file":"704-1.jpg","kind":"image","portrait":false,"label":"매장 방문 예약","desc":"직접 연주하며 줄 높이를 맞추고 싶은 연주자가 수리점 정보를 확인하고 방문 날짜와 시간을 선택해 예약을 확정합니다."},{"file":"704-2.jpg","kind":"image","portrait":false,"label":"거점 수거","desc":"수거일과 반환일을 확인한 뒤 학교에서 케이스에 악기를 담아 포장 사진을 남기고 지정된 수거 선반에 놓습니다."},{"file":"704-3.jpg","kind":"image","portrait":false,"label":"리페어 트럭 예약","desc":"지도에서 가까운 정차지를 찾고 트럭이 오는 날에 맞춰 방문 시간과 원하는 작업을 선택해 예약합니다."},{"file":"704-4.jpg","kind":"image","portrait":false,"label":"수령 후 문의","desc":"악기를 돌려받은 뒤 합주 중에 발견한 문제를 사진이나 영상과 함께 수리점에 알릴 수 있습니다."}]],"links":["https://www.figma.com/proto/CPtPAC7BNqwlrdcLerEuek/%EC%A0%9C%EB%AA%A9-%EC%97%86%EC%9D%8C?page-id=10-2&node-id=207-4710&scaling=scale-down&starting-point-node-id=207%3A4710"]},{"id":"8","title":"스마트펜으로 이어가는 AI 학습 서비스","names":"이지인","color":"#bae3ff","thumb":{"file":"8Cover.png","kind":"image","portrait":false},"hover":{"file":"801.png","kind":"image","portrait":false,"label":"","desc":""},"summary":"종이 교재와 인강을 병행하는 고등학생을 위한 스마트펜 학습 앱 제안","texts":["학습자 8명의 인터뷰를 분석한 결과, 문제 풀이 중 어려움을 경험하면 관련 강의를 재탐색하고 해설을 반복적으로 확인하는 양상이 나타났다. 이에 복습 과정에서 발생하는 자료 탐색의 부담을 줄이기 위해, 문제 풀이 단계에서 복습이 필요한 문항과 관련 학습 자료를 연결하는 설계 방향을 도출하였다. 이를 바탕으로 종이 교재와 온라인 강의를 병행하는 고등학생이 학습 중에는 복습할 문항과 이유를 간단히 기록하고, 학습 후에는 해당 문항의 해설과 강의를 한곳에서 확인할 수 있는 서비스를 기획하였다.","조사 결과를 바탕으로 학습 진도와 복습 이유를 함께 기록해야 한다고 판단했다. 이에 공부 중 입력은 펜으로 간결하게 마치고, 공부 후 앱에서 복습과 계획을 확인하도록 역할을 나눴다. 펜은 표시 이유를 즉시 선택할 수 있는 3개 버튼으로 구체화하고, 해설 확인 여부와 직접 채점한 결과를 구분하도록 했다. 이후 정보를 더 직관적으로 보여달라는 피드백을 반영해 카드의 긴 문장을 단계 번호·시간 막대·문항 수로 구조화하고, 시간 막대에서 실제 학습 시간은 색을 채우고 예정 시간은 점선으로 구분했다.","종이에서의 공부를 맞춤 복습과 다음 계획으로 이어주는 스마트펜 기반 AI 학습 서비스를 제안했다. 스마트펜은 공부 중 다시 볼 내용과 이유를 짧게 남기고, 앱은 이를 관련 해설과 강의로 연결한다. AI는 학습 기록과 가능한 시간을 고려해 다음 공부의 우선순위와 분량을 제안한다. 사용자는 자신의 이해 상태와 일정에 맞게 계획을 조정하며, 무엇을 복습하고 어떻게 공부를 이어갈지 스스로 결정할 수 있다.","학습자는 공부 중 헷갈리거나 다시 보고 싶은 문제를 스마트펜으로 표시한다. 공부를 마친 뒤 앱을 열면 표시한 문제와 이유가 한곳에 모여 있어, 관련 해설과 강의를 확인하며 복습할 수 있다. 이후 종이 교재에 다시 풀고 직접 채점한 결과를 남기면, 이를 바탕으로 제안된 다음 학습 일정과 분량을 확인·조정한다. 공부 중 남긴 표시가 복습과 다음 계획으로 자연스럽게 이어지게 해, 무엇을 다시 보고 어떻게 공부할지 고민하는 부담을 줄이고자 했다."],"pics":[[{"file":"801.png","kind":"image","portrait":false,"label":"복습 과정의 어려움","desc":"학습 기록과 복습 자료가 분리되면서 발생하는 탐색의 불편함"}],[{"file":"802.png","kind":"image","portrait":false,"label":"스마트펜과 앱의 역할 설계","desc":"학습 중 펜으로 남긴 표시를 학습 후 앱에서 확인하는 방식"}],[{"file":"803.png","kind":"image","portrait":false,"label":"맞춤형 복습 경험","desc":"표시한 문항과 관련 해설 및 강의를 연결하는 화면"}],[{"file":"804-1.png","kind":"image","portrait":false,"label":"AI 기반 학습 계획","desc":"복습 결과와 가능한 시간을 반영한 다음 학습 일정 제안"}]],"links":[],"demo":"./media/smartpen.mp4"},{"id":"9","title":"201호","names":"곽민주","color":"#ffe78e","thumb":{"file":"9cover.jpg","kind":"image","portrait":false},"hover":{"file":"901-1.png","kind":"image","portrait":false,"label":"문제와 기회","desc":"계약과 주거 생활을 주도적으로 관리하기 어려운 임차인"},"summary":"첫 전월세 계약자가 계약부터 퇴거까지 자신의 권리와 의무를 알고 주거 생활을 주도적으로 관리할 수 있도록 돕는 생활 안내서이다.","texts":["첫 전월세 계약자는 임대차에 관한 지식과 경험이 부족해 공인중개사와 주변 지인의 설명에 의존하는 경우가 많다. 자신의 계약임에도 각 절차의 의미와 필요한 조치를 파악하기 어려우며 거주 중 발생하는 문제에도 스스로 대응하기 어렵다. 임대차는 계약으로 끝나는 것이 아니라 거주 기간 동안 자신의 권리와 의무를 알고 주거 공간을 관리해야 하는 과정이기에 임차인이 자신의 상황을 파악하고 필요한 행동을 스스로 수행할 수 있도록 돕고자 한다.","임대차에 필요한 정보와 행동은 개인의 계약 조건과 거주 시기 및 주택의 상태에 따라 달라지기에 일반적인 임대차 정보를 쉽게 전달하는 것만으로는 개인이 처한 상황에 대응하기 어렵다. 계약 단계에서 받는 안내가 실제 주거 생활까지 이어지고 자신의 계약 내용과 생활 자료를 함께 활용할 수 있어야 한다. 무엇을 알아야 하는지부터 어떻게 행동해야 하는지까지 상황에 맞는 안내를 통해 임차인이 주거 관리의 주체가 되는 것이 중요하다.","201호는 첫 독립을 위한 생활 안내서다. 개인의 계약 조건과 임대차 진행 단계에 따라 필요한 정보와 행동을 안내하며, 복잡한 계약 조항을 일상적인 언어로 설명하고 시기별 관리 항목과 구체적인 수행 방법을 알려준다. 또한 주거 중 발생하는 문제의 처리 과정과 생활 기록을 연결하여 임차인이 자신의 권리와 의무를 알고 주거 공간을 지속적으로 관리할 수 있도록 돕는다.","임차인은 계약 단계에서 어려운 계약 조항을 일상적인 언어로 파악하고 자신이 지켜야 할 사항을 확인한다. 입주 시에는 필요한 절차와 주택 관리 방법을 안내받으며 거주 중에는 자신의 계약 조건과 생활 기록을 바탕으로 발생한 문제에 대응한다. 이러한 경험을 통해 타인의 설명에 의존하던 임차인이 자신의 상황을 알고 필요한 행동을 스스로 수행하며 주거 공간을 책임 있게 관리할 수 있기를 기대한다. 궁극적으로 자신의 권리와 자산을 스스로 지켜나가는 독립 생활을 지원한다."],"pics":[[{"file":"901-1.png","kind":"image","portrait":false,"label":"문제와 기회","desc":"계약과 주거 생활을 주도적으로 관리하기 어려운 임차인"}],[{"file":"902-1.png","kind":"image","portrait":false,"label":"디자인 과정","desc":"개인의 상황을 중심으로 한 임대차 지원"}],[{"file":"903-1.png","kind":"image","portrait":false,"label":"디자인 콘셉트","desc":"계약부터 퇴거까지 흐름에 맞춘 주거 관리"}],[{"file":"904-1.png","kind":"image","portrait":false,"label":"디자인 결과물","desc":"처음 독립하는 임차인의 주도적인 주거 관리를 지원하는 201호"}]],"links":[]},{"id":"10","title":"출력실 가이드","names":"형이룸","summary":"외국인 학생들을 위한 쉽고 직관적인 출력 가이드북.","texts":["외국인 학생들은 학교 출력실을 이용하는 과정에서 한국어 중심의 안내와 익숙하지 않은 출력 전문 용어, 복잡한 이용 절차로 인해 어려움을 겪는다. 특히 출력실 이용 안내를 어디서 찾아야 하는지 모르거나 프로그램별 출력용 파일 저장 방법을 이해하기 어렵다는 문제에 주목하였다. 이러한 어려움은 단순한 언어의 문제가 아닌 정보 접근성의 문제라고 판단하였다. 이에 영어 설명과 시각적 자료를 활용하여 외국인 학생들이 필요한 정보를 쉽게 이해하고 독립적으로 출력실을 이용할 수 있는 기회를 발견하였다.","사용자 여정지도와 어피니티 다이어그램을 통해 출력실 이용 과정에서 발생하는 문제를 정보 접근, 출력 준비, 진행 상황 및 일정 관리의 어려움으로 분류하였다. 그중 정보 접근성과 출력 관련 지식 부족에 집중하여 가이드북 형태의 해결 방안을 발전시켰다. 단순한 번역 중심의 안내서에서 벗어나 일러스트레이션, 아이콘, 비교 다이어그램, 컬러 스와치 및 실물 종이 샘플을 활용하였다. 이를 통해 사용자가 정보를 이해하는 것뿐만 아니라 직접 비교하고 선택할 수 있도록 구성하였다. 이후 포스터와 가이드북의 정보 배치와 시각 요소를 다듬었다.","외국인 학생의 독립적인 출력실 이용을 돕는 시각적 출력 가이드북을 제안하였다. 출력실 이용 안내, 출력 기법 및 제본, 리소 인쇄, 한영 전문 용어 사전, 실물 종이 샘플의 다섯 가지 섹션으로 구성하였다. 영어 설명과 직관적인 일러스트레이션, 통일된 아이콘 및 컬러 시스템을 활용하여 정보 접근성을 높이고, 실물 샘플과 스와치를 통해 사용자의 재료 선택과 의사결정을 지원한다.","외국인 학생이 책자 제작 과제를 위해 출력실을 이용하는 상황을 대표 사용 장면으로 설정하였다. 사용자는 가이드북을 펼쳐 파일 제출 방법과 용지 규격을 확인하고, 제본 일러스트레이션과 실물 종이 샘플을 비교하며 적합한 제작 방식을 선택한다. 또한 한영 전문 용어 사전을 참고하여 출력실에서 필요한 의사소통을 할 수 있다. 이러한 경험을 통해 출력 과정에서 느끼는 혼란과 심리적 부담을 줄이고, 타인의 도움에 대한 의존도를 낮추어 독립적인 출력실 이용이 가능해질 것으로 기대한다."],"links":[],"color":"#e0ef95","hover":null,"pics":[[],[{"file":"printing-01-1.jpg","kind":"image","portrait":false,"label":"포스터 수정 과정","desc":"포스터 보정 전과 후"},{"file":"printing-01-2.jpg","kind":"image","portrait":false,"label":"가이드북 수정 과정","desc":"책 보정 전과 후"}],[{"file":"printing-02-1.jpg","kind":"image","portrait":false,"label":"콘셉트","desc":"가이드북과 포스터에 사용한 아이콘과 일러스트"}],[{"file":"printing-03-1.jpg","kind":"image","portrait":false,"label":"안내 포스터","desc":"출력실 이용 정보를 정리한 포스터"},{"file":"printing-03-2.jpg","kind":"image","portrait":false,"label":"가이드북","desc":"개요와 출력실 이용 안내"},{"file":"printing-03-3.jpg","kind":"image","portrait":false,"label":"가이드북","desc":"리소 인쇄 안내"},{"file":"printing-03-4.jpg","kind":"image","portrait":false,"label":"가이드북","desc":"한영 출력 용어 사전"}]],"thumb":{"file":"printing-03-1.jpg","kind":"image","portrait":false}},{"id":"11","title":"에디","names":"조유인","summary":"성인 ADHD를 위한 인지행동능력 보조 도구","texts":["약을 처방받은 성인 ADHD 진단자는 부모나 학교처럼 챙겨 주던 사람이 사라진 뒤, 매일 아침 약과 준비 순서를 혼자 실행해야 합니다. 설문 참여자 46명 중 ADHD 진단을 받은 18명의 응답을 살펴보니, 일주일 동안 약을 한 번도 잊지 않은 사람은 1명뿐이었고 가장 많이 꼽은 어려움은 시간·자기관리였습니다. 알람은 끄고 잊는다는 응답과 면담에서 \"일주일에 몇 번 그랬냐\"는 질문에 답하지 못한다는 응답도 반복됐습니다. 의지를 다그치는 알람 대신, 행동이 일어나는 자리에 단서를 두고 기록이 저절로 남게 바꿀 여지가 있었습니다.","설문에서 약을 잘 챙기는 사람은 의지보다 습관과 보이는 자리 덕분에 먹는다는 점을 발견했습니다. 그래서 폰 안의 계획 대신 생활 공간에 단서를 두는 방향을 잡았습니다. 첫 안은 앱을 열고 입력해야 돌아갔고, 현관 정거장·복약 메이트·출발등이 따로 놀았습니다. \"기능이 많아 보이지 않게\"라는 피드백을 받고 이들을 캐릭터 에디 하나로 합쳤고, 출발등은 자리마다 차례로 빛나는 빛으로 바꿨습니다. 알림에 글자와 버튼이 많다는 지적에는 \"모양 하나, 말 한마디, 버튼 하나\"로 덜어 냈습니다.","빛을 먹고 사는 캐릭터 에디와 함께 아침을 지키는 치료보조 서비스입니다. 약통 '에디의 집'을 연 시각은 복약 기록으로 남고, 부작용을 느낀 시각은 버튼으로 기록합니다. 자리마다 붙이는 빛 '에디의 루틴'은 지금 할 자리를 켜고 다음 자리를 깜빡여 행동을 유도합니다. 앱은 이 기록을 모아 진료 전 4주 요약으로 보여 줍니다. 건너뛴 날에도 꾸중 없이 에디가 잘 뿐입니다.","이유현(23세, 대학생)이 아침에 일어나면 침대 빛이 켜지고 약통 '에디의 집' 빛이 깜빡입니다. 약통을 열면 그 시각이 복약 기록으로 남고, 에디가 \"배불러!\"라고 답한 뒤 다음 자리인 세면대로 옮겨 갑니다. 폰을 열지 않고도 빛을 따라 현관까지 가고, 오후의 부작용은 버튼 한 번으로 시각이 남아 진료 때 4주 요약으로 보여 줍니다. 약을 잊는 날이 줄고 제시간에 나서며 면담에서 기록으로 답하게 되는 것은 기대하는 변화입니다."],"links":["https://claude.ai/artifact/EgMNqp67xcgj5ngGPjZWdi"],"color":"#90f4df","hover":null,"pics":[[{"file":"eddie-01-1.jpg","kind":"image","portrait":false,"label":"문제 상황","desc":"성인 ADHD 환자는 9년 새 20배 늘었지만 성인을 위한 연구와 치료 보조 도구는 아직 부족한 현실"},{"file":"eddie-01-2.jpg","kind":"image","portrait":false,"label":"사용자 조사","desc":"진단자 18명 중 일주일 동안 약을 한 번도 잊지 않은 사람은 1명이었다. 응답자들은 복약을 습관으로 만들고 복용 기록을 자동으로 남길 수 있는 방법을 원했다."}],[{"file":"eddie-02-1.jpg","kind":"image","portrait":false,"label":"발견을 서비스로","desc":"설문에서 찾은 세 가지 발견을 조금의 강제성, 정해진 자리, 다음 행동을 알려 주는 빛이라는 설계 원칙으로 옮긴 과정"}],[{"file":"eddie-03-1.jpg","kind":"image","portrait":false,"label":"최종 콘셉트","desc":"빛을 먹고 자라는 캐릭터 에디와 함께 아침 루틴과 복약을 지키는 바디더블링 콘셉트"},{"file":"eddie-03-2.jpg","kind":"image","portrait":false,"label":"연계된 세 서비스","desc":"복약기록 앱·워치, 약통인 에디의 집, 루틴을 빛으로 알려 주는 에디의 루틴이 한 흐름으로 이어지는 구조"}],[{"file":"eddie-04-1.jpg","kind":"image","portrait":false,"label":"에디와의 하루","desc":"아침 루틴부터 약통 기록, 부작용 기록을 거쳐 진료실의 요약까지 이어지는 하루의 사용 장면"},{"file":"eddie-04-2.jpg","kind":"image","portrait":false,"label":"앱 결과물","desc":"홈 위젯, 에디가 있는 홈 화면, 루틴 단계 안내 등 실제로 만든 복약기록 앱 화면"}]],"thumb":{"file":"eddie-cover.jpg","kind":"image","portrait":false}},{"id":"12","title":"차차","names":"강윤수","summary":"차차는 초보 운전자의 첫 홀로서기를 돕는 내비게이션 기반 AI 주행 보조 서비스입니다.","texts":["운전면허를 취득한 초보 운전자는 홀로 실제 도로에 나섰을 때 면허 취득 과정에서 경험하지 못한 다양한 상황에 직면합니다. 인터뷰와 다이어리 리서치를 통해 초보 운전자들은 혼잡한 도로에서의 차선 변경, 좁은 골목길 주행, 주차 등에서 어려움을 겪으며, 동승자의 도움 없이 스스로 판단해야 하는 상황에 부담을 느낀다는 점을 확인했습니다. 이에 기존 내비게이션의 경로 안내를 넘어, 운전자의 숙련도와 주행 상황에 맞는 도움을 제공하여 독립적인 주행과 적응을 지원할 수 있는 가능성을 발견했습니다.","리서치를 통해 초보 운전자가 겪는 어려움은 운전 기술의 부족뿐 아니라 스스로 상황을 판단해야 하는 심리적 부담에서도 비롯된다는 점을 발견했습니다. 초기에는 정서적 안정감을 주는 실물 오브제를 구상했으나, 실질적인 주행 보조 기능이 필요하다고 판단하여 기존 내비게이션과 연동되는 AI 에이전트로 발전시켰습니다. 초기 오브제의 상징성은 선물용 등록 카드에 유지하고, 운전자의 숙련도와 상황에 따라 도움을 제공하는 서비스로 구체화했습니다.","빈티지 장난감 자동차 패키지를 모티프로 시각 아이덴티티를 구축하고, 실제 차량을 픽셀 그래픽으로 재해석했습니다. 장난감의 수집성과 행운을 기원하는 부적의 상징성을 결합하여 운전에 대한 심리적 부담을 낮추고자 했으며, 네잎클로버가 단계적으로 완성되는 그래픽을 통해 운전자의 경험 축적과 성장을 시각화했습니다.","사용자는 선물 받은 차차 카드를 등록하고, 자신의 차량과 운전 경험에 맞는 AI 주행 동반자를 설정합니다. 실제 주행 중 좁은 골목길과 같은 어려운 상황에 직면하면 CarPlay 위젯의 픽셀 그래픽과 음성 안내를 통해 필요한 도움을 받습니다. 주행 경험이 쌓일수록 네잎클로버 그래픽이 완성되며 자신의 성장을 확인할 수 있습니다."],"links":[],"color":"#CDEBCF","hover":{"file":"1204-1.jpg","kind":"image","portrait":false,"label":"실물 등록 카드","desc":"초보 운전자의 안전한 주행을 응원하는 의미를 담은 선물용 등록 카드의 차량 내 설치 목업"},"pics":[[{"file":"1201-1.jpg","kind":"image","portrait":false,"label":"초보 운전자의 주요 어려움","desc":"차선 변경, 골목길 주행, 주차 등 실제 도로에서 초보 운전자가 어려움을 겪는 대표적인 상황"},{"file":"1201-2.jpg","kind":"image","portrait":false,"label":"독립적인 주행의 시작","desc":"동승자의 도움 없이 스스로 상황을 판단하며 실제 도로를 주행하는 초보 운전자의 모습"}],[{"file":"1202-1.jpg","kind":"image","portrait":false,"label":"사용자 경험 설계","desc":"실물 카드와의 만남부터 서비스 등록, 주행 보조, 운전 경험의 축적까지 이어지는 사용자 경험 설계 과정"}],[{"file":"1203-1.jpg","kind":"image","portrait":false,"label":"디자인 콘셉트","desc":"운전자 맞춤형 서비스, 상황별 주행 보조, 지속적인 운전 성장을 중심으로 구성한 AI 운전 보조 서비스 차차"},{"file":"1203-2.jpg","kind":"image","portrait":false,"label":"비주얼 아이덴티티","desc":"장난감 자동차 패키지를 모티프로 개발한 로고, 컬러 시스템, 픽셀 그래픽 및 패키지 디자인"}],[{"file":"1204-1.jpg","kind":"image","portrait":false,"label":"실물 등록 카드","desc":"초보 운전자의 안전한 주행을 응원하는 의미를 담은 선물용 등록 카드의 차량 내 설치 목업"},{"file":"1204-2.jpg","kind":"image","portrait":false,"label":"모바일 인터페이스","desc":"운전 경험과 차량 정보, 도움이 필요한 주행 상황을 바탕으로 개인화된 AI 에이전트를 설정하는 화면"},{"file":"1204-3.jpg","kind":"image","portrait":false,"label":"CarPlay 인터페이스","desc":"사전 주행 안내, 상황별 주행 보조, AI 음성 인터랙션을 제공하는 CarPlay 위젯 디자인"},{"file":"1204-4.jpg","kind":"image","portrait":false,"label":"주행 중 서비스 이용 장면","desc":"운전자가 별도의 화면 조작 없이 음성으로 AI 에이전트와 상호작용하는 주행 상황을 구현한 콘셉트 목업"}]],"thumb":{"file":"12cover.jpg","kind":"image","portrait":false}}]},assets={"904-1.png":"./images-a/room201-04-1.png","001-1.jpg":"./images-a/asset2.jpeg","002-1.jpg":"./images-a/asset3.jpeg","002-2.jpg":"./images-a/asset4.jpeg","003-1.jpg":"./images-a/asset5.jpeg","004-1.jpg":"./images-a/asset6.jpeg","004-2.jpg":"./images-a/asset7.jpeg","004-3.jpg":"./images-a/asset8.jpeg","0cover.jpg":"./images-a/asset9.jpeg","101-1.jpg":"./images-a/asset10.jpeg","101-2.jpg":"./images-a/asset11.jpeg","101-3.jpg":"./images-a/asset12.jpeg","101-4.jpg":"./images-a/asset13.jpeg","101-5.jpg":"./images-a/asset14.jpeg","102-1.jpg":"./images-a/asset15.jpeg","102-2.jpg":"./images-a/asset16.jpeg","102-3.jpg":"./images-a/asset17.jpeg","102-4.jpg":"./images-a/asset18.jpeg","102-5.jpg":"./images-a/asset19.jpeg","102-6.jpg":"./images-a/asset20.jpeg","103-1.jpg":"./images-a/asset21.jpeg","103-2.jpg":"./images-a/asset22.jpeg","103-3.jpg":"./images-a/asset23.jpeg","104-1.jpg":"./images-a/asset24.jpeg","104-2.jpg":"./images-a/asset25.jpeg","104-3.jpg":"./images-a/asset26.jpeg","104-4.jpg":"./images-a/asset27.jpeg","104-5.jpg":"./images-a/asset28.jpeg","104-6.jpg":"./images-a/asset29.jpeg","104-7.jpg":"./images-a/asset30.jpeg","104-8.jpg":"./images-a/asset31.jpeg","104-9.jpg":"./images-a/asset32.jpeg","104-10.jpg":"./images-a/asset33.jpeg","104-11.jpg":"./images-a/asset34.jpeg","104-12.jpg":"./images-a/asset35.jpeg","104-13.jpg":"./images-a/asset36.jpeg","104-14.jpg":"./images-a/asset37.jpeg","104-15.jpg":"./images-a/asset38.jpeg","104-16.jpg":"./images-a/asset39.jpeg","104-17.jpg":"./images-a/asset40.jpeg","104-18.jpg":"./images-a/asset41.jpeg","104-19.jpg":"./images-a/asset42.jpeg","104-20.jpg":"./images-a/asset43.jpeg","104-21.jpg":"./images-a/asset44.jpeg","104-22.jpg":"./images-a/asset45.jpeg","104-23.jpg":"./images-a/asset46.jpeg","104-24.jpg":"./images-a/asset47.jpeg","104-25.jpg":"./images-a/asset48.jpeg","104-26.jpg":"./images-a/asset49.jpeg","104-27.jpg":"./images-a/asset50.jpeg","104-28.jpg":"./images-a/asset51.jpeg","104-29.jpg":"./images-a/asset52.jpeg","104-30.jpg":"./images-a/asset53.jpeg","104-31.jpg":"./images-a/asset54.jpeg","104-32.jpg":"./images-a/asset55.jpeg","104-33.jpg":"./images-a/asset56.jpeg","1cover.jpg":"./images-a/asset57.jpeg","201-1.png":"./images-a/asset58.png","201-2.png":"./images-a/asset59.png","202-1.png":"./images-a/asset60.png","202-2.png":"./images-a/asset61.png","202-3.png":"./images-a/asset62.png","203-1.png":"./images-a/asset63.png","203-2.png":"./images-a/asset64.png","203-3.png":"./images-a/asset65.png","203-4.png":"./images-a/asset66.png","204-1.png":"./images-a/asset67.png","204-2.png":"./images-a/asset68.png","204-3.png":"./images-a/asset69.png","204-4.png":"./images-a/asset70.png","2cover.jpg":"./images-a/asset71.jpeg","301-1.jpg":"./images-a/work301-1.jpg","301-2.jpg":"./images-a/work301-2.jpg","301-3.jpg":"./images-b/work301-3.jpg","302-1.jpg":"./images-b/work302-1.jpg","303-1.jpg":"./images-b/work303-1.jpg","304-1.jpg":"./images-b/work304-1.jpg","304-2.jpg":"./images-b/work304-2.jpg","304-3.jpg":"./images-b/work304-3.jpg","3cover.jpg":"./images-b/work3cover.jpg","401-1.jpg":"./images-b/work401-1.jpg","402-1.jpg":"./images-b/work402-1.jpg","403-1.jpg":"./images-b/work403-1.jpg","404-1.jpg":"./images-b/work404-1.jpg","404-2.jpg":"./images-b/work404-2.jpg","404-3.jpg":"./images-b/work404-3.jpg","404-4.jpg":"./images-b/work404-4.jpg","4cover.jpg":"./images-b/work4cover.jpg","501.jpg":"./images-b/work501.jpg","502.jpg":"./images-b/work502.jpg","503-1.jpg":"./images-b/work503-1.jpg","503-2.jpg":"./images-b/work503-2.jpg","504.jpg":"./images-b/work504.jpg","5cover.jpg":"./images-b/work5cover.jpg","601-1.png":"./images-b/work601-1.png","602-1.png":"./images-b/work602-1.png","603-1.png":"./images-b/work603-1.png","604-1.png":"./images-b/work604-1.png","604-2.png":"./images-b/work604-2.png","605-1.png":"./images-b/work605-1.png","6cover.jpg":"./images-b/work6cover.jpg","701-1.jpg":"./images-b/project701-1.jpg","702-1.jpg":"./images-b/project702-1.jpg","703-1.jpg":"./images-b/project703-1.jpg","704-1.jpg":"./images-b/project704-1.jpg","704-2.jpg":"./images-b/project704-2.jpg","704-3.jpg":"./images-b/project704-3.jpg","704-4.jpg":"./images-b/project704-4.jpg","7cover.jpg":"./images-b/project7cover.jpg","801.png":"./images-b/project801.png","802.png":"./images-b/project802.png","803.png":"./images-b/project803.png","804-1.png":"./images-b/project804-1.png","8Cover.png":"./images-b/project8Cover.png","901-1.png":"./images-b/project901-1.png","902-1.png":"./images-b/project902-1.png","903-1.png":"./images-b/project903-1.png","9cover.jpg":"./images-b/project9cover.jpg","printing-03-1.jpg":"./images-b/printing-03-1.jpg","printing-01-1.jpg":"./images-b/printing-01-1.jpg","printing-01-2.jpg":"./images-b/printing-01-2.jpg","printing-02-1.jpg":"./images-b/printing-02-1.jpg","printing-03-2.jpg":"./images-b/printing-03-2.jpg","printing-03-3.jpg":"./images-b/printing-03-3.jpg","printing-03-4.jpg":"./images-b/printing-03-4.jpg","eddie-cover.jpg":"./images-b/eddie-cover.jpg","eddie-01-1.jpg":"./images-b/eddie-01-1.jpg","eddie-01-2.jpg":"./images-b/eddie-01-2.jpg","eddie-02-1.jpg":"./images-b/eddie-02-1.jpg","eddie-03-1.jpg":"./images-b/eddie-03-1.jpg","eddie-03-2.jpg":"./images-b/eddie-03-2.jpg","eddie-04-1.jpg":"./images-b/eddie-04-1.jpg","eddie-04-2.jpg":"./images-b/eddie-04-2.jpg","12cover.jpg":"./images-b/chacha-cover.jpg","1201-1.jpg":"./images-b/chacha-01-1.jpg","1201-2.jpg":"./images-b/chacha-01-2.jpg","1202-1.jpg":"./images-b/chacha-02-1.jpg","1203-1.jpg":"./images-b/chacha-03-1.jpg","1203-2.jpg":"./images-b/chacha-03-2.jpg","1204-1.jpg":"./images-b/chacha-04-1.jpg","1204-2.jpg":"./images-b/chacha-04-2.jpg","1204-3.jpg":"./images-b/chacha-04-3.jpg","1204-4.jpg":"./images-b/chacha-04-4.jpg","library-print-1791.jpg":"./images-b/library-print-1791.jpg","library-print-1795.jpg":"./images-b/library-print-1795.jpg"};/* 경험디자인 DP — 전시 화면
+ * 라이브러리 없이 동작합니다. (오프라인 전시용)
+ *
+ * 인터랙션 목록
+ *  1. 3D 캐러셀: 휠 · 드래그 · 방향키 · 옆 작품 클릭 · 아이콘 클릭 → 스프링으로 이동, 끝없이 순환
+ *  2. 가운데 작품 호버: 3D 기울임 + 확대 + 호버 썸네일 스포트라이트 + 배경색 전환 + 이름 알약 반전
+ *  3. 이름 알약 · 제목 교체 애니메이션, 아이콘 줄 강조
+ *  4. 커스텀 커서: 따라오기, 속도에 따라 늘어남, 상황별 라벨, 카드와 함께 기울어짐
+ *  5. 메인 ↔ 상세 전환, 상세 스크롤 등장, 이전/다음 이동 (아이콘을 한 번 누르면 이동, 같은 아이콘을 다시 누르면 상세로)
+ *  6. 관리자에서 바꾸면 자동 반영, 자동 넘김/자동 복귀(설정 시)
+ */
+(() => {
+  'use strict';
+
+  /* ───────── 조절값 ───────── */
+  document.documentElement.dataset.type = new URLSearchParams(location.search).get('type') === 'row' ? 'row' : 'stack';
+  document.documentElement.dataset.nav = 'split';
+  document.documentElement.dataset.badge = new URLSearchParams(location.search).get("badge") === "pill" ? "pill" : "circle";
+  const originalLayout = new URLSearchParams(location.search).get('layout') === 'original';
+  document.documentElement.classList.toggle('airy', !originalLayout);
+  const TUNE = {
+    sideScale: originalLayout ? .96 : .78,
+    carousel: { k: 185, c: 27, m: 0.9 },   // 캐러셀 스프링
+    tilt: { k: 300, c: 24 },               // 기울임 스프링
+    reveal: { k: 260, c: 28 },             // 스포트라이트 스프링
+    tiltMax: 40,                           // 좌우 끝에서 ±20°
+    hoverScale: 0.05,
+    sideAngle: originalLayout ? 35 : 30,
+    sideOpacity: 0.22,
+    sideBlur: 1.5,
+    wheelLock: 450,
+    dockMax: 0.8,        // 아이콘에 마우스를 올리면 최대 1.8배
+    dockSpread: 1.6,     // 클수록 양옆 아이콘도 많이 커진다
+    dockActive: 1.15,    // 지금 작품 아이콘의 기본 크기
+  };
+
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const mod = (a, n) => ((a % n) + n) % n;
+  const pad = (i) => String(i + 1).padStart(2, '0');
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const FINE = matchMedia('(hover: hover) and (pointer: fine)').matches;
+
+  /** "김하나, 이두리" → ["김하나", "이두리"] (쉼표로 나누면 팀 작업) */
+  const splitNames = (s) => String(s || '').split(/[,，、]/).map((v) => v.trim()).filter(Boolean);
+  const src = (m) => assets[m.file];
+  function inkOn(hex) {
+    const v = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2] > 0.32 ? '#000' : '#fff';
+  }
+
+  /* ───────── 스프링 ───────── */
+  const springs = [];
+  let dirty = true;
+  class Spring {
+    constructor(x, cfg, eps = 0.001) { this.x = x; this.v = 0; this.t = x; this.k = cfg.k; this.c = cfg.c; this.m = cfg.m || 1; this.eps = eps; this.rest = true; springs.push(this); }
+    set(t) { if (REDUCED) return this.jump(t); this.t = t; this.rest = false; }
+    jump(t) { this.x = this.t = t; this.v = 0; this.rest = true; dirty = true; }
+    step(h) { this.v += ((-this.k * (this.x - this.t) - this.c * this.v) / this.m) * h; this.x += this.v * h; }
+    settle() { if (Math.abs(this.v) < this.eps * 10 && Math.abs(this.x - this.t) < this.eps) { this.x = this.t; this.v = 0; this.rest = true; } }
+  }
+  const pos = new Spring(0, TUNE.carousel, 0.0004);   // 캐러셀 위치 (작품 번호 단위, 소수)
+  const tiltX = new Spring(0, TUNE.tilt, 0.01);
+  const tiltY = new Spring(0, TUNE.tilt, 0.01);
+  const hov = new Spring(0, TUNE.tilt, 0.001);        // 0 → 1 호버 정도
+  const rvX = new Spring(0, TUNE.reveal, 0.1);
+  const rvY = new Spring(0, TUNE.reveal, 0.1);
+  const rvR = new Spring(0, TUNE.reveal, 0.1);
+  const rvO = new Spring(0, TUNE.reveal, 0.001);
+
+  /* ───────── 상태 ───────── */
+  const el = {
+    home: $('#home'), names: $('#names'), carousel: $('#carousel'), caption: $('#caption'), strip: $('#strip'),
+    detail: $('#detail'), dt: $('#dt'), dock: $('#dock'),
+    cur: $('#cur'), curLabel: $('#curLabel'),
+  };
+  let site = {};
+  let works = [];
+  let n = 0;
+  let index = 0;          // 지금 가운데(목표) 작품
+  let posTarget = 0;      // pos의 목표값 (감기지 않은 값)
+  let cards = [];
+  let view = 'home';
+  let detailIndex = -1;
+  let hovering = false;
+  let booted = false;
+  const geo = { u: 1, vw: 0, vh: 0, W: 0, H: 0, G: 0, top: 0 };
+  const pointer = { x: -1, y: -1, has: false, down: false };
+  const drag = { on: false, moved: false, id: null, x0: 0, y0: 0, p0: 0, samples: [] };
+  let suppressClickUntil = 0;
+  let lastInput = performance.now();
+  let lastAuto = 0;
+
+  /* ───────── 미디어 ───────── */
+  function mediaHtml(m, cls, alt = '') {
+    if (!m) return '';
+    return m.kind === 'video'
+      ? `<video class="${cls}" src="${src(m)}" muted loop playsinline preload="metadata"></video>`
+      : `<img class="${cls}" src="${src(m)}" alt="${esc(alt)}" draggable="false" decoding="async">`;
+  }
+  const displayNames = (w, i) => { const a = splitNames(w.names); return a.length ? a : [pad(i)]; };
+  /** 알약에는 작품 제목이 들어간다. 제목이 비어 있으면 이름, 그것도 없으면 번호 */
+  const workLabel = (w, i) => String(w.title || '').trim() || splitNames(w.names).join(', ') || pad(i);
+  const pillsHtml = (w, i) => `<span class="pill">${esc(workLabel(w, i))}</span>`;
+  /** 이름은 사람마다 따로 (쉼표로 나눈 팀원) */
+  const whoHtml = (w) => splitNames(w.names).map((nm) => `<span>${esc(nm)}</span>`).join('');
+
+  /* ───────── 그리기: 구조 ───────── */
+  function applySite() {
+    $$('[data-site]').forEach((node) => { node.textContent = site[node.dataset.site] || ''; });
+    const desc = $('.hd-desc');
+    desc.textContent = desc.textContent.replace('수업입니다. ', '수업입니다.\n').replace('통해 ', '통해\n');
+    document.title = site.title || '경험디자인';
+  }
+
+  function stripHtml(activeIndex) {
+    return works.map((w, i) => `<button type="button" class="ico${i === activeIndex ? ' is-on' : ''}" data-i="${i}" data-cur="${esc(workLabel(w, i))}" aria-label="${pad(i)} ${esc(workLabel(w, i))}"${i === activeIndex ? ' aria-current="true"' : ''}>${w.thumb ? mediaHtml(w.thumb, '', '') : `<span>${pad(i)}</span>`}</button>`).join('');
+  }
+  function sizeStrip(node) {
+    // 13개까지는 Figma 치수(100, 간격 33). 더 많아지면 한 줄에 들어가게 줄인다.
+    if (!originalLayout && node === el.strip && n <= 13) {
+      node._base = 90; node._gap = 47;
+      node.style.setProperty('--ico', 'calc(90 * var(--u))');
+      node.style.setProperty('--gap', 'calc(47 * var(--u))');
+      return;
+    }
+    if (n <= 13) { node.style.removeProperty('--ico'); node.style.removeProperty('--gap'); node._base = 100; node._gap = 33; return; }
+    const gap = Math.max(10, (33 * 13) / n);
+    const size = Math.min(100, (2375 - gap * (n - 1)) / n);
+    node._base = size; node._gap = gap;
+    node.style.setProperty('--ico', `calc(${size.toFixed(2)} * var(--u))`);
+    node.style.setProperty('--gap', `calc(${gap.toFixed(2)} * var(--u))`);
+  }
+
+  const compact=matchMedia('(max-width:1000px),(pointer:coarse) and (max-width:1200px)');
+  function build() {
+    document.getElementById('mobileWorks').innerHTML=`<p>${esc(site.description)}</p>`+works.map((w,i)=>`<a href="#/work/${pad(i)}">${w.thumb ? `<img src="${src(w.thumb)}" alt="">` : `<div class="type-cover" aria-hidden="true">Chacha</div>`}<h2><b style="background:${w.color}">${pad(i)}</b>${esc(w.title)}</h2><small>${esc(w.names)}</small></a>`).join('');
+    el.carousel.innerHTML = works.map((w, i) => `
+      <a class="card" href="#/work/${pad(i)}" data-i="${i}" draggable="false" aria-label="${pad(i)} ${esc(workLabel(w, i))}">
+        <div class="card-in">
+          ${w.thumb ? mediaHtml(w.thumb, 'card-media', w.names) : `<div class="card-ph type-cover">Chacha</div>`}
+          ${w.hover ? mediaHtml(w.hover, 'card-hover') : ''}
+        </div>
+      </a>`).join('');
+    cards = $$('.card', el.carousel).map((node) => ({
+      el: node, inner: $('.card-in', node), hover: $('.card-hover', node),
+      videos: $$('video', node), vis: false, z: -1,
+    }));
+    el.strip.innerHTML = stripHtml(index);
+    sizeStrip(el.strip);
+    $$('.ico video', el.strip).forEach((v) => { v.removeAttribute('loop'); }); // 아이콘은 첫 장면만
+    setMeta(false);
+    dirty = true;
+  }
+
+  /** 알약·제목처럼 내용이 바뀌는 자리: 이전 것은 위로 빠지고 새것이 아래에서 올라온다 */
+  function swap(container, cls, html, animate) {
+    $$('.' + cls, container).forEach((old) => {
+      if (!animate) { old.remove(); return; }
+      old.classList.remove('is-in'); old.classList.add('is-out');
+      setTimeout(() => old.remove(), 220);
+    });
+    if (!html) return;
+    const node = document.createElement('div');
+    node.className = cls + (animate ? ' is-in' : '');
+    node.innerHTML = html;
+    container.appendChild(node);
+  }
+
+  /** 가운데 작품이 바뀔 때 따라 바뀌는 것들: 색, 이름 알약, 제목, 아이콘 강조 */
+  function setMeta(animate = true) {
+    const w = works[index];
+    if (!w) { swap(el.names, 'names-set', '', false); swap(el.caption, 'caption-set', '', false); return; }
+    document.documentElement.style.setProperty('--c', w.color);
+    document.documentElement.style.setProperty('--ci', inkOn(w.color));
+    swap(el.names, 'names-set', pillsHtml(w, index), animate);
+    swap(el.caption, 'caption-set', whoHtml(w), animate);
+    $$('.ico', el.strip).forEach((b, i) => {
+      b.classList.toggle('is-on', i === index);
+      if (i === index) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    });
+  }
+
+  /* ───────── 그리기: 매 프레임 ───────── */
+  function measure() {
+    geo.vw = innerWidth; geo.vh = innerHeight;
+    geo.u = Math.min(geo.vw / 2560, geo.vh / 1440);
+    geo.W = 1200 * geo.u; geo.H = 675 * geo.u;
+    geo.G = geo.vw / 2 + (originalLayout ? 50 : 125) * geo.u;
+    geo.top = el.carousel.getBoundingClientRect().top;
+    dirty = true;
+  }
+  const wrapD = (d) => (n > 0 ? d - n * Math.round(d / n) : d);
+
+  function renderCards() {
+    const { G, u } = geo;
+    for (let i = 0; i < n; i++) {
+      const c = cards[i];
+      const d = wrapD(i - pos.x);
+      const ad = Math.abs(d);
+      if (ad >= 2) {
+        if (c.vis) { c.vis = false; c.el.style.visibility = 'hidden'; c.videos.forEach((v) => v.pause()); }
+        continue;
+      }
+      if (!c.vis) { c.vis = true; c.el.style.visibility = 'visible'; c.videos.forEach((v) => { v.play().catch(() => {}); }); }
+      const t = Math.min(ad, 1);
+      const cd = clamp(d, -1, 1);
+      const opacity = ad <= 1 ? lerp(1, TUNE.sideOpacity, ad) : lerp(TUNE.sideOpacity, 0, ad - 1);
+      let ry = -TUNE.sideAngle * cd, rx = 0, sc = 1;
+      if (i === index) { ry += tiltY.x; rx = tiltX.x; sc = 1 + TUNE.hoverScale * hov.x; }
+      const z = ad < 0.5 ? 20 : 10;
+      c.el.style.transform = `translate3d(${(d * G).toFixed(2)}px,0,0) scale(${(lerp(1, TUNE.sideScale, t)).toFixed(4)})`;
+      c.el.style.opacity = opacity.toFixed(3);
+      if (c.z !== z) { c.z = z; c.el.style.zIndex = z; }
+      c.el.style.pointerEvents = ad < 1.5 ? 'auto' : 'none';
+      c.inner.style.transformOrigin = `${(50 - 50 * cd).toFixed(2)}% 50%`;   // 옆 작품은 안쪽 모서리를 축으로 접힌다
+      c.inner.style.transform = `rotateX(${rx.toFixed(3)}deg) rotateY(${ry.toFixed(3)}deg) scale(${sc.toFixed(4)})`;
+      c.inner.style.filter = t > 0.01 ? `grayscale(${t.toFixed(3)}) blur(${(TUNE.sideBlur * t * Math.max(u, 0.6)).toFixed(2)}px)` : 'none';
+      if (c.hover) {
+        const o = i === index ? rvO.x : 0;
+        c.hover.style.opacity = o.toFixed(3);
+        if (o > 0.002) {
+          const mask = `radial-gradient(circle ${Math.max(rvR.x, 1).toFixed(1)}px at ${rvX.x.toFixed(1)}px ${rvY.x.toFixed(1)}px, rgba(0,0,0,1) 0%, rgba(0,0,0,.94) 45%, rgba(0,0,0,.2) 73%, rgba(0,0,0,0) 77%)`;
+          c.hover.style.webkitMaskImage = mask; c.hover.style.maskImage = mask;
+        }
+      }
+    }
+  }
+
+  /* ───────── 캐러셀 이동 ───────── */
+  function settleMeta() { leaveHover(); setMeta(true); dirty = true; }
+  function step(dir) {
+    if (n <= 1) return;
+    posTarget += dir; index = mod(index + dir, n);
+    pos.set(posTarget); settleMeta();
+  }
+  function go(i, instant = false) {
+    if (!n) return;
+    i = mod(i, n);
+    let d = mod(i - index, n); if (d > n / 2) d -= n;   // 가까운 방향으로
+    if (d === 0 && !instant) return;
+    posTarget += d; index = i;
+    if (instant) pos.jump(posTarget); else pos.set(posTarget);
+    leaveHover(); setMeta(!instant); dirty = true;
+  }
+
+  /* ───────── 가운데 작품 호버 ───────── */
+  function inCard(px, py, cx, cy, w, h) {
+    const radius = h * 64 / 675;
+    const dx = Math.max(0, Math.abs(px-cx)-w/2+radius);
+    const dy = Math.max(0, Math.abs(py-cy)-h/2+radius);
+    return Math.hypot(dx,dy) <= radius;
+  }
+  /** 포인터가 어느 카드 위에 있는지: 0 = 가운데, -1/1 = 옆, null = 없음 */
+  function cardUnderPointer() {
+    if (!pointer.has || !n) return null;
+    const cy = geo.top + geo.H / 2, cx = geo.vw / 2;
+    const off = wrapD(index - pos.x);
+    if (Math.abs(off) < 0.08 && inCard(pointer.x, pointer.y, cx + off * geo.G, cy, geo.W, geo.H)) return 0;
+    if (n > 1 && Math.abs(off) < 0.3) {
+      const vis = geo.W * Math.cos((TUNE.sideAngle * Math.PI) / 180) * TUNE.sideScale;   // 접혀 보이는 너비
+      const edge = geo.W * (originalLayout ? 1 : TUNE.sideScale) / 2;
+      const lx = cx - geo.G + edge - vis / 2, rxc = cx + geo.G - edge + vis / 2;
+      if (inCard(pointer.x, pointer.y, lx, cy, vis, geo.H * TUNE.sideScale)) return -1;
+      if (inCard(pointer.x, pointer.y, rxc, cy, vis, geo.H * TUNE.sideScale)) return 1;
+    }
+    return null;
+  }
+  function enterHover(lx, ly) {
+    hovering = true;
+    const c = cards[index];
+    document.body.classList.add('is-lit');
+    el.names.classList.add('is-hot');
+    hov.set(1);
+    if (c && c.hover) {
+      rvX.jump(lx); rvY.jump(ly);
+      rvR.jump(Math.min(geo.W, geo.H) * 0.25);
+      rvR.set(Math.max(188 * geo.u, Math.min(geo.W, geo.H) * 1.2));
+      rvO.set(1);
+    }
+  }
+  function leaveHover() {
+    if (!hovering) return;
+    hovering = false;
+    document.body.classList.remove('is-lit');
+    el.names.classList.remove('is-hot');
+    tiltX.set(0); tiltY.set(0); hov.set(0); rvO.set(0);
+  }
+  function updateHover() {
+    let which = null;
+    if (view === 'home' && booted && !compact.matches && FINE && !drag.moved) which = cardUnderPointer();
+    if (which === 0) {
+      const left = geo.vw / 2 - geo.W / 2, top = geo.top;
+      const lx = pointer.x - left, ly = pointer.y - top;
+      if (!hovering) enterHover(lx, ly);
+      tiltY.set((lx / geo.W - 0.5) * TUNE.tiltMax);
+      tiltX.set((0.5 - ly / geo.H) * TUNE.tiltMax);
+      rvX.set(lx); rvY.set(ly);
+    } else if (hovering) leaveHover();
+    cursor.card = which;
+  }
+
+  /* ───────── 커스텀 커서 ───────── */
+  const cursor = { x: -100, y: -100, w: 36, h: 36, on: false, link: false, label: '', card: null, scrollV: 0, shown: '', ico: null };
+  function cursorFrame(dt) {
+    if (!FINE) return;
+    const k = REDUCED ? 1 : 1 - Math.exp(-dt / 0.05);
+    cursor.x += (pointer.x - cursor.x) * k; cursor.y += (pointer.y - cursor.y) * k;
+    // 캐러셀이 빨리 움직이면 가로로, 상세를 빨리 스크롤하면 세로로 늘어난다
+    const slide = view === 'home' ? Math.min(Math.abs(pos.v) * 0.3, 1) : 0;
+    cursor.scrollV *= Math.pow(0.85, dt * 60);
+    const scroll = view === 'detail' ? Math.min(Math.abs(cursor.scrollV) / 2200, 1) : 0;
+    cursor.w += (36 + 84 * slide - cursor.w) * 0.15;
+    cursor.h += (36 + 44 * scroll - cursor.h) * 0.25;
+    const ring = el.cur.firstElementChild;
+    ring.style.setProperty('--w', cursor.w.toFixed(1) + 'px');
+    ring.style.setProperty('--h', cursor.h.toFixed(1) + 'px');
+    const tx = hovering ? tiltX.x : 0, ty = hovering ? tiltY.x : 0;
+    el.cur.style.transform = `translate3d(${cursor.x.toFixed(1)}px,${cursor.y.toFixed(1)}px,0) perspective(600px) rotateX(${tx.toFixed(2)}deg) rotateY(${ty.toFixed(2)}deg)`;
+    el.curLabel.style.transform = `translate3d(${cursor.x.toFixed(1)}px,${cursor.y.toFixed(1)}px,0)`;
+
+    let label = cursor.label;
+    if (view === 'home' && cursor.card === 0) label = '보기';
+    else if (view === 'home' && cursor.card === -1) label = '이전';
+    else if (view === 'home' && cursor.card === 1) label = '다음';
+    if (drag.moved) label = '';
+    const show = pointer.has && cursor.on;
+    el.cur.classList.toggle('is-on', show);
+    el.cur.classList.toggle('is-link', cursor.link && !label);
+    el.cur.classList.toggle('is-down', pointer.down);
+    el.curLabel.classList.toggle('is-on', show && !!label);
+    if (label && label !== cursor.shown) { cursor.shown = label; el.curLabel.firstElementChild.textContent = label; }
+  }
+  function initCursor() {
+    if (!FINE) return;
+    document.documentElement.classList.add('has-cursor');
+    document.addEventListener('pointerover', (e) => {
+      const t = e.target instanceof Element ? e.target : null;
+      const hit = t && t.closest('[data-cur], a, button');
+      cursor.link = !!hit && !hit.classList.contains('card');
+      cursor.ico = t && t.closest('.ico');
+      cursor.label = hit && hit.dataset.cur ? hit.dataset.cur : '';
+    });
+    document.documentElement.addEventListener('pointerleave', () => { pointer.has = false; updateHover(); });
+    window.addEventListener('blur', () => { pointer.has = false; pointer.down = false; updateHover(); });
+  }
+
+  /* ───────── 입력 ───────── */
+  function onPointerMove(e) {
+    lastInput = performance.now();
+    if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+      if (!cursor.on) { cursor.on = true; cursor.x = e.clientX; cursor.y = e.clientY; }
+      pointer.x = e.clientX; pointer.y = e.clientY; pointer.has = true;
+    }
+    if (drag.on && e.pointerId === drag.id) {
+      const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+      if (!drag.moved && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+        drag.moved = true;
+        try { el.carousel.setPointerCapture(drag.id); } catch (_) { /* 이미 풀린 포인터 */ }
+        leaveHover();
+      }
+      if (drag.moved) {
+        const p = drag.p0 - dx / geo.G;
+        pos.x = pos.t = p; pos.v = 0; pos.rest = true; dirty = true;
+        const now = performance.now();
+        drag.samples.push({ t: now, p });
+        while (drag.samples.length > 2 && now - drag.samples[0].t > 120) drag.samples.shift();
+        const near = mod(Math.round(p), n);
+        if (near !== index) { index = near; posTarget = Math.round(p); setMeta(true); }
+      }
+    }
+    updateHover();
+  }
+  function onPointerDown(e) {
+    lastInput = performance.now();
+    pointer.down = true;
+    if (view !== 'home' || n <= 1 || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    if (!(e.target instanceof Element) || !e.target.closest('#carousel')) return;
+    drag.on = true; drag.moved = false; drag.id = e.pointerId;
+    drag.x0 = e.clientX; drag.y0 = e.clientY; drag.p0 = pos.x; drag.samples = [];
+  }
+  function onPointerUp(e) {
+    pointer.down = false;
+    if (!drag.on || e.pointerId !== drag.id) return;
+    drag.on = false;
+    if (!drag.moved) return;
+    drag.moved = false;
+    suppressClickUntil = performance.now() + 350;
+    const s = drag.samples; let v = 0;
+    if (s.length >= 2) { const a = s[0], b = s[s.length - 1]; if (b.t > a.t) v = ((b.p - a.p) / (b.t - a.t)) * 1000; }
+    const from = Math.round(drag.p0);
+    let target = Math.round(clamp(pos.x + v * 0.18, from - 3, from + 3));
+    if (target === from && Math.abs(pos.x - drag.p0) > 0.1) target += Math.sign(pos.x - drag.p0);   // 조금만 끌어도 한 칸 넘어간다
+    posTarget = target; index = mod(target, n);
+    pos.v = clamp(v, -12, 12); pos.t = target; pos.rest = false;
+    if (REDUCED) pos.jump(target);
+    setMeta(true); updateHover();
+  }
+
+  const wheel = { lockUntil: 0, lastT: 0, lastAbs: 0, stepT: 0 };
+  function onWheel(e) { if(compact.matches)return;
+    if (view !== 'home') return;
+    e.preventDefault();
+    lastInput = performance.now();
+    if (n <= 1) return;
+    const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+    const a = Math.abs(d) * (e.deltaMode === 1 ? 32 : 1);
+    const now = performance.now();
+    const gap = now - wheel.lastT, rising = a > wheel.lastAbs * 1.3 + 2;
+    wheel.lastT = now; wheel.lastAbs = a;
+    if (a < 10 || now < wheel.lockUntil) return;
+    // 트랙패드 관성(점점 작아지며 이어지는 값)으로 여러 칸이 넘어가지 않게 한다
+    if (a < 80 && gap < 120 && !rising && now - wheel.stepT < 1300) return;
+    step(d > 0 ? 1 : -1);
+    wheel.lockUntil = now + TUNE.wheelLock; wheel.stepT = now;
+  }
+
+  function onKey(e) { if(e.target?.tagName==='VIDEO')return; if(compact.matches && view==="home")return; if(light.open)return;
+    lastInput = performance.now();
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'f' || e.key === 'F') {
+      if (document.fullscreenElement) document.exitFullscreen(); else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {});
+      return;
+    }
+    if (view === 'home') {
+      if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+      else if (e.key === 'Enter' && works[index] && !(document.activeElement && document.activeElement.closest('a, button'))) { location.hash = `#/work/${pad(index)}`; }
+    } else {
+      if (e.key === 'Escape') { e.preventDefault(); location.hash = '#/'; }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); location.hash = `#/work/${pad(mod(detailIndex + 1, n))}`; }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); location.hash = `#/work/${pad(mod(detailIndex - 1, n))}`; }
+    }
+  }
+
+  function onClick(e) {
+    const t = e.target instanceof Element ? e.target : null;
+    if (!t) return;
+    const card = t.closest('.card');
+    if (card) {
+      if (performance.now() < suppressClickUntil) { e.preventDefault(); return; }
+      const i = Number(card.dataset.i);
+      if (i !== index) { e.preventDefault(); go(i); }   // 옆 작품 → 가운데로. 가운데 작품은 링크 그대로 상세로 이동
+      return;
+    }
+    const ico = t.closest('.ico');
+    if (ico) {
+      const i = Number(ico.dataset.i);
+      if (view === 'home' && i !== index) go(i);          // 처음 누르면 그 작품으로 이동
+      else location.hash = `#/work/${pad(i)}`;           // 이미 가운데인 작품을 다시 누르면 상세로
+      return;
+    }
+    const act = t.closest('[data-act]');
+    if (act) {
+      const a = act.dataset.act;
+      if (a === 'home') location.hash = '#/';
+      else location.hash = `#/work/${pad(mod(detailIndex + (a === 'next' ? 1 : -1), n))}`;
+      return;
+    }
+  }
+
+  /* ───────── 상세 ───────── */
+  let revealIO = null, videoIO = null;
+ const light=document.createElement('dialog');document.body.append(light);
+ let slides=[],at=0;
+ function zoom(step){
+ at=(at+step+slides.length)%slides.length;
+ const p=slides[at];
+ light.innerHTML=`<button class="close">닫기 ×</button><img class="${works[detailIndex].id==="1"?"phone":""}" src="${src(p)}"><div><button>← 이전</button><span>${at+1} / ${slides.length}　${esc(p.label||works[detailIndex].title)}　${esc(p.desc)}</span><button>다음 →</button></div>`;
+ const b=light.querySelectorAll('button');b[0].onclick=()=>light.close();b[1].onclick=()=>zoom(-1);b[2].onclick=()=>zoom(1);
+ if(!light.open)light.showModal();
+ }
+ light.onkeydown=e=>{if(e.key==='ArrowLeft')zoom(-1);if(e.key==='ArrowRight')zoom(1)};
+ window.addEventListener('hashchange',()=>light.close());
+ const heads=['문제와 기회','디자인 과정','디자인 콘셉트','핵심 경험과 결과물'];
+ const sections=$('#sections'), current=$('.current',sections), choices=$('#sectionChoices');
+ let stories=[], activeSection=-1;
+ const buttons=heads.map((title,k)=>{
+   const button=document.createElement('button');
+   button.textContent=title;
+   button.onclick=()=>{
+     closeChoices(true);
+     el.detail.scrollTo({top:el.detail.scrollTop+stories[k].getBoundingClientRect().top-el.detail.getBoundingClientRect().top-16,behavior:REDUCED?'instant':'smooth'});
+   };
+   choices.append(button);return button;
+ });
+ function closeChoices(focus=false){
+   choices.hidden=true;current.hidden=false;current.setAttribute('aria-expanded','false');
+   if(focus)current.focus({preventScroll:true});
+ }
+ current.onclick=()=>{
+   choices.hidden=false;current.hidden=true;current.setAttribute('aria-expanded','true');
+   buttons[activeSection]?.focus({preventScroll:true});
+ };
+ document.addEventListener('pointerdown',e=>{if(!sections.contains(e.target))closeChoices()});
+ document.addEventListener('keydown',e=>{
+   if(!choices.hidden&&e.key==='Escape'){e.stopPropagation();closeChoices(true)}
+ },true);
+ sections.addEventListener('focusout',e=>{if(e.relatedTarget&&!sections.contains(e.relatedTarget))closeChoices()});
+ function syncSections(){
+   if(view!=='detail'||!stories.length)return;
+   const line=el.detail.getBoundingClientRect().top+el.detail.clientHeight*.42;
+   let k=stories.findLastIndex(item=>item.getBoundingClientRect().top<=line);
+   if(el.detail.scrollTop<2 || el.dt.querySelector('.dt-end').getBoundingClientRect().top < el.detail.getBoundingClientRect().top+el.detail.clientHeight*.78)k=-1;
+   if(k===activeSection)return;
+   activeSection=k;
+   sections.hidden=k<0;
+   if(k<0){closeChoices();return}
+   current.textContent=heads[k];
+   buttons.forEach((button,i)=>i===k?button.setAttribute('aria-current','location'):button.removeAttribute('aria-current'));
+ }
+ const storyObserver=new ResizeObserver(syncSections);
+ window.addEventListener('resize',syncSections);
+ el.detail.addEventListener('scroll',syncSections,{passive:true});
+
+
+ const notes={
+   '1-0':[['추억','물건에 담긴 기억 때문에 처분을 망설인다.'],['구매 비용','구입할 때 쓴 돈이 아까워 물건을 남겨 둔다.'],['다시 쓸 가능성','언젠가 쓸지도 모른다는 생각에 판단을 미룬다.']],
+   '1-1':[['조사와 분석','9명의 설문과 인터뷰 내용을 묶고 사용자 여정에 따라 어려움을 정리했다.'],['기능 설계','정리 시작, 물건 판단, 처분, 습관 형성의 네 단계로 나눴다.'],['피드백 반영','공간 인식 기능을 빼고 전후 사진 기록을 강화했다. 물건 영수증 입력도 간소화했다.']],
+ };
+ function gallery(k){
+   const work=works[detailIndex], box=el.dt.querySelector('#g'+k);
+   const summary=notes[work.id+'-'+k];
+   if(summary){
+     box.innerHTML='<ul class="notes">'+summary.map(([label,text])=>'<li><strong>'+label+'</strong>'+text+'</li>').join('')+'</ul>';
+     box.style.setProperty('--tone',work.color);
+     return;
+   }
+   let pictures=work.pics[k];
+   if(work.id==='5')pictures=work.pics[[0,2,1,3][k]];
+   const expanded=work.id==='1' && k===3;
+   const offset=expanded?work.pics[0].length+work.pics[1].length:0;
+   if(expanded)pictures=[...work.pics[0],...work.pics[1],...pictures];
+   if(!pictures.length)return;
+   const phone=work.id==='1';
+   const groups=phone && k===3 ? [
+     [0,'정리 기록'],[5,'물건 영수증'],[11,'물건 판단'],[13,'커뮤니티와 친구'],
+     [18,'공동 정리'],[21,'중고 판매'],[25,'기부'],[28,'내 정보와 도토리']
+   ] : [[0,'']];
+   if(expanded){
+     groups.forEach(group=>group[0]+=offset);
+     groups.unshift([0,'첫 사용과 카메라 권한'],[work.pics[0].length,'정리 미션']);
+   }
+   if(work.id==='5' && k===3 && pictures.length===3)groups.push([1,'']);
+   box.innerHTML=groups.map(([start,title],g)=>{
+     const items=pictures.slice(start,groups[g+1]?.[0] ?? pictures.length);
+     const posters=items.length===4 && !items[0].portrait && items.slice(1).every(p=>p.portrait);
+     const cols=phone ? (items.length===5 || items.length===6 ? 3 : Math.min(items.length,4)) : Math.min(items.length,2);
+     const heading=title ? `<h3 class="feature"><span style="background:${work.color}"></span>${title}</h3>` : '';
+     const trio=k===3 && ['0','3','6'].includes(work.id) && items.length===3;
+     return heading+`<div class="grid${trio?' outcome-trio':''}${posters?' posters':''}${phone?' phones':''}" style="--cols:${cols}">${items.map((p,i)=>`<button data-p="${start+i}" data-cur="확대"><img class="${p.portrait?'portrait':''} ${phone?'phone':''}" src="${src(p)}" alt="${esc(p.label||heads[k]+' 이미지')}"><strong>${esc(p.label)}</strong>${esc(p.desc)}</button>`).join('')}</div>`;
+   }).join('');
+   box.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{slides=pictures;at=Number(b.dataset.p);zoom(0)});
+ }
+ function detailHtml(i){
+ const w=works[i];
+ if(!w.thumb)return `<div class="lead text-lead"><div><h1>${esc(w.title)} <small lang="en">Chacha</small></h1><div class="byline">${esc(w.names)}</div></div><div>${esc(w.summary)}</div></div>`+storyHtml(w,i);
+ return `<div class="lead"><img src="${src(w.thumb)}" alt="${esc(w.title)}"><div><h1>${esc(w.title)}</h1>${esc(w.summary)}${w.names? `<div class="byline">${esc(w.names)}</div>`:''}<p>${w.links.map((l,j)=>`<a href="${esc(l)}" target="_blank" rel="noopener noreferrer">${w.links.length===1?'직접 체험하기':j?'모바일':'웹사이트'} ↗</a>`).join('')}</p></div></div>`+storyHtml(w,i);
+ }
+ function storyHtml(w,i){return `
+ ${heads.map((s,k)=>`<section class="story"><div class="copy"><h2><b style="background:${w.color}">${pad(k)}</b><span>${s}</span><small lang="en">${['Problem &amp; Opportunity','Design Process','Design Concept','Experience &amp; Outcome'][k]}</small></h2><div>${esc(w.texts[k])}</div></div><div id="g${k}"></div>${k===3 && w.demo ? `<figure class="demo"><figcaption>시연 영상</figcaption><video aria-label="스마트펜 학습앱 시연 영상" src="${w.demo}#t=0.1" controls playsinline preload="metadata"></video></figure>`:''}</section>`).join('')}
+      <div class="dt-end">
+        <nav class="strip" aria-label="작품 바로가기">${stripHtml(i)}</nav>
+        <div class="dt-ft"><span class="ft-l">${esc(site.footerLeft)}</span><span class="ft-c">${esc(site.footerCenter)}</span><span class="ft-r">${esc(site.footerRight)}</span></div>
+      </div>`;
+  }
+  function renderDetail(i, keepScroll = false) {
+    detailIndex = i;
+    const y = el.detail.scrollTop;
+    el.dt.innerHTML = detailHtml(i);heads.forEach((_,k)=>gallery(k));
+    if(works[i].id==='10' && !works[i].pics[0].length)el.dt.querySelector('.story').classList.add('print-intro');
+    sizeStrip($('.strip', el.dt));
+    el.detail.scrollTop = keepScroll ? y : 0;
+    closeChoices();sections.hidden=true;activeSection=-1;
+    sections.style.setProperty('--accent',works[i].color);
+    stories=Array.from(el.dt.querySelectorAll('.story'));
+    storyObserver.disconnect();storyObserver.observe(el.dt);syncSections();
+    if (revealIO) revealIO.disconnect();
+    if (videoIO) videoIO.disconnect();
+    revealIO = new IntersectionObserver((entries) => {
+      entries.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('is-in'); revealIO.unobserve(en.target); } });
+    }, { root: el.detail, threshold: 0.08, rootMargin: '0px 0px -6% 0px' });
+    videoIO = new IntersectionObserver((entries) => {
+      entries.forEach((en) => { if (en.isIntersecting) en.target.play().catch(() => {}); else en.target.pause(); });
+    }, { root: el.detail, threshold: 0.35 });
+    $$('.rv', el.dt).forEach((node, k) => { node.style.transitionDelay = k === 0 ? '.25s' : '0s'; if (keepScroll) node.classList.add('is-in'); else revealIO.observe(node); });
+    $$('.blk-img video', el.dt).forEach((v) => videoIO.observe(v));
+    $$('.blk-img img', el.dt).forEach((im) => {
+      const mark = () => { if (im.naturalHeight > im.naturalWidth * 1.05) im.parentElement.classList.add('is-portrait'); };
+      if (im.complete) mark(); else im.addEventListener('load', mark, { once: true });
+    });
+  }
+  function showDetail(i) {
+    const wasDetail = view === 'detail';
+    view = 'detail';
+    leaveHover();
+    document.body.classList.remove('view-home', 'is-lit');
+    document.body.classList.add('view-detail');
+    el.detail.setAttribute('aria-hidden', 'false');
+    go(i, true);                                   // 목록으로 돌아오면 이 작품이 가운데에 있도록
+    if (wasDetail && i !== detailIndex && !REDUCED) {
+      el.dt.classList.add('is-swapping');
+      setTimeout(() => { renderDetail(i); el.dt.classList.remove('is-swapping'); }, 200);
+    } else if (i !== detailIndex || !wasDetail) renderDetail(i);
+    document.title = `${workLabel(works[i], i)} — ${site.title || ''}`;
+  }
+  function showHome() {
+    if (view === 'home') return;
+    view = 'home'; detailIndex = -1; sections.hidden=true;closeChoices();
+    document.body.classList.remove('view-detail', 'is-scrolled');
+    document.body.classList.add('view-home');
+    el.detail.setAttribute('aria-hidden', 'true');
+    $$('video', el.dt).forEach((v) => v.pause());
+    document.title = site.title || '경험디자인';
+    measure(); updateHover();
+  }
+  function route() {
+    const m = /^#\/work\/(\d+)/.exec(location.hash);
+    const i = m ? Number(m[1]) - 1 : -1;
+    if (m && i >= 0 && i < n) showDetail(i); else showHome();
+  }
+
+  let lastScrollY = 0, lastScrollT = 0;
+  el.detail.addEventListener('scroll', () => {
+    const now = performance.now(), y = el.detail.scrollTop;
+    if (now > lastScrollT) cursor.scrollV = ((y - lastScrollY) / (now - lastScrollT)) * 1000;
+    lastScrollY = y; lastScrollT = now; lastInput = now;
+    document.body.classList.toggle('is-scrolled', y > 8);
+  }, { passive: true });
+
+
+  /* ───────── 데이터 ───────── */
+  function applyData(d, first) {
+    const current = first ? null : works[view === 'detail' ? detailIndex : index];
+    const currentId = current ? current.id : null;
+    site = d.site || {}; works = d.works || []; n = works.length;
+    applySite();
+    let keep = works.findIndex((w) => w.id === currentId);
+    if (keep < 0) keep = clamp(index, 0, Math.max(0, n - 1));
+    index = keep; posTarget = keep; pos.jump(keep);
+    leaveHover();
+    build();
+    if (first) return;
+    if (view === 'detail') {
+      if (works[keep] && works[keep].id === currentId) { renderDetail(keep, true); history.replaceState(null, '', `#/work/${pad(keep)}`); }
+      else location.hash = '#/';
+    }
+  }
+  /* ───────── 자동 넘김 · 자동 복귀 ───────── */
+  setInterval(() => {
+    if (!booted) return;
+    const now = performance.now(), idle = (now - lastInput) / 1000;
+    const auto = Number(site.autoplaySec) || 0, back = Number(site.idleReturnSec) || 0;
+    if (view === 'home' && auto > 0 && idle >= auto && now - lastAuto >= auto * 1000 && !document.hidden) {
+      pointer.has = false; lastAuto = now; step(1);
+    }
+    if (view === 'detail' && back > 0 && idle >= back) { lastInput = now; location.hash = '#/'; }
+  }, 500);
+
+  /* ───────── 아이콘 줄: 독 확대 ───────── */
+  function dockFrame(dt) {
+    const strip = view === 'home' ? el.strip : $('.strip', el.dt);
+    if (!strip || !strip._base) return;
+    const icos = strip.children, m = icos.length;
+    if (!m) return;
+    const u = geo.u, base = strip._base * u, gap = strip._gap * u;
+    const r = strip.getBoundingClientRect();
+    if (r.bottom < -200 || r.top > geo.vh + 200) return;
+    const over = FINE && pointer.has && !drag.moved &&
+      pointer.y > r.top - 63 * u && pointer.y < r.bottom + 63 * u && pointer.x > r.left && pointer.x < r.right;
+    // 커지기 전 자리를 기준으로 거리를 재야 아이콘이 떨리지 않는다
+    const start = (r.left + r.right) / 2 - (m * base + (m - 1) * gap) / 2;
+    const k = REDUCED ? 1 : 1 - Math.exp(-dt / 0.07);
+    const activeI = view === 'home' ? index : detailIndex;
+    for (let i = 0; i < m; i++) {
+      const ico = icos[i];
+      let t = 1;
+      if (over) { const d = (pointer.x - (start + base / 2 + i * (base + gap))) / (base + gap); t = 1 + TUNE.dockMax * Math.exp(-(d * d) / TUNE.dockSpread); }
+      const on = i === activeI;
+      if (on) t = Math.max(t, TUNE.dockActive);
+      const f = ico._f == null ? t : ico._f + (t - ico._f) * k;
+      if (ico._f != null && Math.abs(f - ico._f) < 0.0005 && Math.abs(f - t) < 0.0005 && ico._u === u) continue;
+      ico._f = Math.abs(f - t) < 0.0005 ? t : f; ico._u = u;
+      const s = base * ico._f;
+      ico.style.width = ico.style.height = s.toFixed(2) + 'px';
+      ico.style.borderRadius = (s / 4).toFixed(2) + 'px';
+      ico.style.opacity = on ? '1' : Math.min(1, 0.55 + (ico._f - 1) * 1.6).toFixed(3);
+    }
+  }
+
+  /* ───────── 루프 ───────── */
+  let prev = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - prev) / 1000)); prev = now;
+    const steps = Math.max(1, Math.ceil(dt * 240)), h = dt / steps;
+    for (const s of springs) {
+      if (s.rest) continue;
+      for (let i = 0; i < steps; i++) s.step(h);
+      s.settle(); dirty = true;
+    }
+    if (pos.rest && n > 0 && Math.abs(posTarget) >= n * 4) { const k = Math.trunc(posTarget / n) * n; posTarget -= k; pos.x -= k; pos.t -= k; }
+    if (!pos.rest) updateHover();
+    if (dirty) { dirty = false; renderCards(); }
+    cursorFrame(dt);
+    dockFrame(dt);
+    requestAnimationFrame(frame);
+  }
+
+  /* ───────── 시작 ───────── */
+  async function boot() {
+    initCursor();
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
+    window.addEventListener('pointerup', onPointerUp, { passive: true });
+    window.addEventListener('pointercancel', onPointerUp, { passive: true });
+    el.home.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('click', onClick);
+    document.addEventListener('dragstart', (e) => e.preventDefault());
+    window.addEventListener('resize', () => { measure(); updateHover(); });
+    window.addEventListener('hashchange', route);
+
+    applyData(sample, true);
+
+    measure();
+    route();
+    requestAnimationFrame(frame);
+
+    // 가운데 썸네일이 준비되면 막을 걷는다 (최대 1.5초 대기)
+    const firstImg = cards[index] && $('img.card-media', cards[index].el);
+    const ready = firstImg && firstImg.decode ? firstImg.decode().catch(() => {}) : Promise.resolve();
+    await Promise.race([ready, new Promise((r) => setTimeout(r, 1500))]);
+    if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 800))]);
+    measure();
+    if (view === 'home' && n > 1 && !REDUCED) { pos.x = posTarget - 1; pos.set(posTarget); }   // 한 칸 돌아 들어오며 시작
+    document.body.classList.remove('is-booting');
+    booted = true; dirty = true;
+    setTimeout(() => { measure(); updateHover(); }, 1300);
+
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
